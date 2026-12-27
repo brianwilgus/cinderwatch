@@ -141,6 +141,12 @@ node tools/balance.js --seeds=12 --levels=8
 
 `balance.js` lets the AI commander play whole runs at full speed without drawing, and prints how each battlefield went: runs that fell, leaks, lives left, difficulty and unspent gold. The same seeds always give the same result, so run it before and after a balance change. `--page=FILE` tests another build, `--set=pressRise:.4` tries a different value from `TUNE` in `src/62-game.js`, `--first=N` picks other seeds and `--json=FILE` saves every battle.
 
+```bash
+node tools/check.js
+```
+
+`check.js` tells you whether a build is safe to push. It confirms that `index.html` matches `src/`, then plays and draws a battlefield in each of the five lands, lets it crumble and starts the next one. It fails on any error or warning in the browser console (including shader errors), a blank picture, a position that is not a number, or a network request. GitHub runs it on every push, along with a short `balance.js` run, through `.github/workflows/check.yml`.
+
 URL flags, for example `index.html#seed=4&fps=1`:
 
 | Flag | Effect |
