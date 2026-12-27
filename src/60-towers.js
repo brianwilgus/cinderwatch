@@ -9,6 +9,12 @@ const TOWER = {
   spire: { name: 'Storm spire', short: 'Spire', icon: 'spire', cost: [110, 120, 180], range: [5.5, 6.0, 6.5], dmg: [17, 25, 35], jumps: [3, 4, 6], rate: [2.3, 2.1, 1.9], slow: [.36, .42, .48], slowT: [1.3, 1.5, 1.7], air: true, ground: true, light: [16, 20, 26], desc: ['Chain lightning that slows.', 'Can hit flyers.'] },
   guard: { name: 'Guard post', short: 'Guards', icon: 'guard', cost: [80, 90, 150], range: [3.4, 3.7, 4.0], n: [2, 3, 3], hp: [62, 90, 135], dmg: [7, 10, 15], rate: [7, 6, 5], air: false, ground: true, light: [55, 70, 90], desc: ['Footmen who block', 'and duel on the road.'] },
 };
+const TARGET_MODES = {
+  first: { name: 'First', desc: 'furthest along' },
+  strongest: { name: 'Strongest', desc: 'most health' },
+  nearest: { name: 'Nearest', desc: 'closest to the tower' },
+};
+const TARGET_KEYS = Object.keys(TARGET_MODES);
 const TOWER_KINDS = ['archer', 'bombard', 'spire', 'guard'];
 
 function blueprint(kind, lvl) {
@@ -144,13 +150,15 @@ function scaffoldGeo(w, h) {
 }
 
 let TOWER_STUN = false;
-function findTarget(x, z, range, air, ground, minRange = 0) {
+// Strongest compares full health, not remaining health, so a tower finishes what it started instead of switching after every hit.
+function findTarget(x, z, range, air, ground, minRange = 0, mode = 'first') {
   if (G.phase !== 'play' || TOWER_STUN) return null;
-  let best = null, bp = -1; const r2 = range * range, m2 = minRange * minRange;
+  let best = null, bp = -Infinity, bt = 0; const r2 = range * range, m2 = minRange * minRange;
   for (const m of G.mons) {
     if (m.dead || m.hp <= 0 || !m.vis) continue; if (m.fly ? !air : !ground) continue;
     const d = dist2(x, z, m.x, m.z); if (d > r2 || d < m2) continue;
-    const sc = m.prog + (m.fly ? 2 : 0) + (m.def.boss ? -.0 : 0); if (sc > bp) { bp = sc; best = m; }
+    const lead = m.prog + (m.fly ? 2 : 0), sc = mode === 'strongest' ? m.maxHp : mode === 'nearest' ? -d : lead;
+    if (sc > bp || (sc === bp && lead > bt)) { bp = sc; bt = lead; best = m; }
   }
   return best;
 }
@@ -166,7 +174,7 @@ class Tower {
   constructor(pad, kind, idx) {
     this.pad = pad; this.kind = kind; this.idx = idx; this.lvl = 0; this.def = TOWER[kind];
     this.x = pad.x; this.y = pad.y; this.z = pad.z; this.yaw = pad.face; this.cs = Math.cos(this.yaw); this.sn = Math.sin(this.yaw);
-    this.spent = this.def.cost[0]; this.state = 'build'; this.bt = 0; this.cool = rr(.2, .8); this.kills = 0; this.dealt = 0; this.alive = true; this.recent = 0;
+    this.spent = this.def.cost[0]; this.state = 'build'; this.bt = 0; this.cool = rr(.2, .8); this.kills = 0; this.dealt = 0; this.alive = true; this.recent = 0; this.target = 'first';
     this.group = new THREE.Group(); this.group.position.set(this.x, this.y, this.z); this.group.rotation.y = this.yaw; R.scene.add(this.group);
     this.pieces = []; this.staticMesh = null; this.scaf = null; this.flame = null; this.flame2 = null; this.archers = []; this.men = []; this.respawn = 0;
     this.em = { x: this.x, y: this.y + 3, z: this.z, r: 1, g: .56, b: .26, I: 0, range: 13, on: 0, alive: true, seed: rnd() * 50, spot: kind !== 'spire', dx: this.sn, dz: this.cs, fl: 1, _spot: 0 };
@@ -273,7 +281,7 @@ class Tower {
     TOWER_STUN = false;
   }
   updArcher(dt, d, lvl) {
-    const tgt = findTarget(this.x, this.z, d.range[lvl], true, true);
+    const tgt = findTarget(this.x, this.z, d.range[lvl], true, true, 0, this.target);
     for (const a of this.archers) {
       const p = this.w(a.l, _ap), e = a.e; e.x = p.x; e.y = p.y - (1 - easeOut(this.appear)) * .5; e.z = p.z; e.scale = .82 * (.3 + .7 * this.appear);
       a.cool -= dt;
@@ -293,7 +301,7 @@ class Tower {
     }
   }
   updBombard(dt, d, lvl) {
-    const tgt = findTarget(this.x, this.z, d.range[lvl], false, true, d.minRange);
+    const tgt = findTarget(this.x, this.z, d.range[lvl], false, true, d.minRange, this.target);
     this.recoil = Math.max(0, this.recoil - dt * 1.6);
     let aligned = false;
     if (tgt) {
@@ -317,7 +325,7 @@ class Tower {
     if (this.cool > 0 && this.cool < 1.2 && rnd() < dt * 5) { this.carriage.updateMatrixWorld(true); const mz = _tv.set(0, 0, this.mounts.gunLen - .2).applyMatrix4(this.barrel.matrixWorld); fxSmoke(mz.x, mz.y, mz.z, rr(-.1, .1), rr(.3, .6), rr(-.1, .1), 1.2, .18, .35, .3, .3, .3, .22, { drag: 1 }); }
   }
   updSpire(dt, d, lvl) {
-    const tgt = findTarget(this.x, this.z, d.range[lvl], true, true);
+    const tgt = findTarget(this.x, this.z, d.range[lvl], true, true, 0, this.target);
     const was = this.charge;
     this.charge = tgt ? Math.min(1, this.charge + dt / d.rate[lvl]) : Math.max(0, this.charge - dt * .25);
     if (was < .68 && this.charge >= .68 && tgt) sfx('charge', this.x, this.z, .5);

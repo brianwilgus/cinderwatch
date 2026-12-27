@@ -37,9 +37,10 @@ The game needs no input. Your first command puts you in charge, and the AI comma
 | --- | --- |
 | Hover a pad or tower | Highlight it and show its range |
 | Click or tap an empty pad | Open the build menu |
-| Click or tap a tower | Upgrade or sell |
+| Click or tap a tower | Upgrade, sell or choose its targets |
 | `1` to `4` | Pick a tower kind |
 | `U` | Upgrade the hovered or selected tower |
+| `T` | Change what the hovered or selected tower aims at: first, strongest or nearest |
 | `X` | Sell the selected tower (press twice, or click Sell twice, to confirm) |
 | `Space` | Call the next wave early |
 | `C`, or click the commander plate | Hand command back to the AI, or take it |
@@ -54,6 +55,8 @@ The game needs no input. Your first command puts you in charge, and the AI comma
 | `Esc` | Close the menu |
 | Gamepad | Stick or D-pad selects a pad, A opens and confirms, B closes, X upgrades, Y calls the next wave |
 
+Each archer tower, bombard and storm spire can aim at the **first** monster (furthest along the road, flyers before the rest; the default), the **strongest** (most health when unhurt) or the **nearest** to the tower. Guard posts have no such setting: their footmen fight whatever reaches them on the road.
+
 Browsers keep audio off until a gesture, so the first click, tap or key press turns the sound on.
 
 ### On a phone or tablet
@@ -64,7 +67,7 @@ The game plays in portrait and in landscape, and follows the screen when it turn
 | --- | --- |
 | Tap an empty pad | Open the build menu |
 | Tap a tower in the menu | Show what it does and its range; tap it again to build |
-| Tap a built tower | Upgrade, or sell (sell asks for a second tap) |
+| Tap a built tower | Upgrade, choose its targets, or sell (sell asks for a second tap) |
 | Tap the wave plate | Call the next wave early |
 | Tap the commander plate | Hand command back to the AI, or take it |
 | Drag | Move the view |

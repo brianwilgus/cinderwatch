@@ -93,6 +93,10 @@ const UI = (() => {
       else if (k === 'Escape') { U.closeMenu(); }
       else if (k === 'u' || k === 'U') { const t = (U.menu && U.menu.tower) || (U.hover && U.hover.tower); if (t) { touchInput(); doUpgrade(t); } }
       else if (k === 'x' || k === 'X' || k === 'Delete' || k === 'Backspace') { const t = U.menu && U.menu.tower; if (t) { touchInput(); if (U.menu.sellArm) doSell(t); else { U.menu.sellArm = true; sfx('uiHover', t.x, t.z, .8); } } }
+      else if (k === 't' || k === 'T') {
+        const t = (U.menu && U.menu.tower) || (U.hover && U.hover.tower);
+        if (t && t.kind !== 'guard') { touchInput(); if (!U.menu || U.menu.tower !== t) { U.menu = { pad: t.pad, tower: t, t: 0, focus: 0, sel: null, sellArm: false }; U.armed = null; } setTarget(t, TARGET_KEYS[(TARGET_KEYS.indexOf(t.target) + 1) % TARGET_KEYS.length]); }
+      }
       else if (k === 'p' || k === 'P') { togglePause(); }
       else if (k === 'Tab') { cycleSpeed(); e.preventDefault(); }
       else if (k === '0') { camReset(); }
@@ -138,6 +142,7 @@ const UI = (() => {
   function doBuild(pad, kind) { touchInput(); if (buildTower(pad, kind, true)) { sfx('uiClick', pad.x, pad.z, .8); buzz(12); U.menu = null; U.armed = null; return true; } deny(); return false; }
   function doUpgrade(t) { if (upgradeTower(t, true)) { sfx('uiClick', t.x, t.z, .8); buzz(12); U.menu = null; return true; } deny(); return false; }
   function doSell(t) { if (sellTower(t)) { U.menu = null; return true; } return false; }
+  function setTarget(t, mode) { t.target = mode; sfx('uiClick', t.x, t.z, .7); buzz(8); }
   function pickKind(kind) {
     touchInput();
     if (U.menu && U.menu.pad && !U.menu.pad.tower) { doBuild(U.menu.pad, kind); return; }
@@ -368,7 +373,8 @@ const UI = (() => {
         const ul = maxed ? 'Max level' : 'Upgrade ' + upc, sl = m.sellArm ? 'Confirm +' + refund : 'Sell +' + refund, iw9 = 9 * s, bw3 = Math.max(tw(ul), tw(sl), tw('Confirm +' + refund)) + iw9 + 11 * s, bh = (tch ? 24 : 15) * s, by0 = Math.round((bh - LH) / 2);
         const st = t.kind === 'guard' ? d.n[t.lvl] + ' footmen · ' + d.hp[t.lvl] + ' health' : 'Range ' + d.range[t.lvl].toFixed(1) + ' · Damage ' + d.dmg[t.lvl];
         const nx = maxed ? t.kills + ' kills' : (t.kind === 'guard' ? 'Next: ' + d.n[L1] + ' footmen · ' + d.hp[L1] + ' health' : 'Next: range ' + d.range[L1].toFixed(1) + ' · damage ' + d.dmg[L1]);
-        const wP = Math.max(bw3 * 2 + 3 * s, tw(d.name) + 26 * s, tw(st), tw(nx)) + mp * 2, hP = mp * 2 + LH * 3 + 6 * s + bh, [px, py] = place(wP, hP);
+        const aims = t.kind === 'guard' ? [] : TARGET_KEYS, aimW = aims.map(k => tw(TARGET_MODES[k].name) + 8 * s), aimRow = aimW.reduce((q, w) => q + w + 3 * s, -3 * s), aimL = k => (k === t.target ? 'Target' : TARGET_MODES[k].name) + ': ' + TARGET_MODES[k].desc, aimH = aims.length ? LH + bh + 6 * s : 0;
+        const wP = Math.max(bw3 * 2 + 3 * s, tw(d.name) + 26 * s, tw(st), tw(nx), aims.length ? aimRow : 0, ...aims.map(k => tw('Strongest: ' + TARGET_MODES[k].desc))) + mp * 2, hP = mp * 2 + LH * 3 + 6 * s + bh + aimH, [px, py] = place(wP, hP);
         U.menuRect = { x: px, y: py, w: wP, h: hP };
         plate(px, py, wP, hP); text(d.name, px + mp, py + mp - s, COLR.amber);
         for (let i = 0; i < 3; i++) PX.icon(c, i <= t.lvl ? 'star' : 'starEmpty', px + wP - mp - (3 - i) * 6 * s, py + mp, s);
@@ -378,6 +384,14 @@ const UI = (() => {
         PX.icon(c, 'upgrade', px + mp + 4 * s, by + by0 + r.dy, s, can ? 1 : .4); text(ul, px + mp + 4 * s + iw9 + 3 * s, by + by0 + r.dy, can ? COLR.tx : (maxed ? COLR.dim : COLR.red));
         r = button(px + mp + bwf + 3 * s, by, bwf, bh, 'sell', true, () => { if (!m.sellArm) { m.sellArm = true; sfx('uiHover', t.x, t.z, .8); } else { buzz(16); doSell(t); } }, null, m.sellArm);
         PX.icon(c, 'sell', px + mp + bwf + 7 * s, by + by0 + r.dy, s); text(sl, px + mp + bwf + 7 * s + iw9 + 3 * s, by + by0 + r.dy, m.sellArm ? COLR.ember : COLR.tx);
+        if (aims.length) {
+          const ay = by + bh + 4 * s, ab = ay + LH + 2 * s, extra = Math.floor((wP - mp * 2 - aimRow) / aims.length); let ax = px + mp, show = t.target;
+          aims.forEach((k, i) => {
+            const w = aimW[i] + extra, on = t.target === k, q = button(ax, ab, w, bh, 'aim' + k, true, () => setTarget(t, k), null, on); if (q.lit && !on) show = k;
+            text(TARGET_MODES[k].name, ax + w / 2, ab + by0 + q.dy, on ? COLR.amber : COLR.tx, { align: 'c' }); ax += w + 3 * s;
+          });
+          text(aimL(show), px + mp, ay, COLR.dim);
+        }
       }
       c.globalAlpha = 1;
     }
