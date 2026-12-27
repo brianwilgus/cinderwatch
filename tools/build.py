@@ -38,6 +38,13 @@ def game():
 def main():
     shell = open(os.path.join(ROOT, 'src', 'shell.html'), encoding='utf-8').read()
     html = shell.replace('/*__THREE__*/', three_classic()).replace('/*__GAME__*/', game())
+    # --check writes nothing. It only reports whether index.html matches the sources.
+    if sys.argv[1:] == ['--check']:
+        with open(os.path.join(ROOT, 'index.html'), 'rb') as f:
+            if f.read() != html.encode('utf-8'):
+                sys.exit('index.html does not match src/. Run: python3 tools/build.py')
+        print('index.html matches src/')
+        return
     outs = [os.path.join(ROOT, 'index.html')] + sys.argv[1:]
     for out in outs:
         with open(out, 'w', encoding='utf-8') as f:

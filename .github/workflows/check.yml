@@ -1,0 +1,35 @@
+name: Check
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces a check that is still running.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # Skips media/, which holds a large video. Files in the top folder are always included.
+      - uses: actions/checkout@v7
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            src
+            tools
+            vendor
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build matches the sources, and every land plays and draws
+        run: node tools/check.js
+      - name: The AI commander plays whole battlefields
+        if: ${{ !cancelled() }}
+        run: node tools/balance.js --seeds=4 --levels=3
