@@ -111,7 +111,7 @@ This joins `src/*.js` into `index.html` and inlines three.js from `vendor/`.
 
 ## Development tools
 
-Both tools drive headless Chrome and need Node 22 or newer. Set `CHROME` if Chrome is not in the default macOS location, and `FFMPEG` if `ffmpeg` is not on your path.
+These tools drive headless Chrome and need Node 22 or newer. Set `CHROME` if Chrome is not in the default macOS location, and `FFMPEG` if `ffmpeg` is not on your path.
 
 ```bash
 node tools/cdp.js "seed=4&ff=30" wait:2000 shot:battle eval:"__cw.G.lives"
@@ -129,6 +129,12 @@ node tools/record.js capture 4 5130-5490,9870-10230 out.mp4
 ```
 
 `record.js` steps the game at a fixed 1/60 s, so a seed always replays the same way. `scan` logs what happens when, `stills` saves frames, and `capture` writes a video of the given frame ranges with the game's own audio.
+
+```bash
+node tools/balance.js --seeds=12 --levels=8
+```
+
+`balance.js` lets the AI commander play whole runs at full speed without drawing, and prints how each battlefield went: runs that fell, leaks, lives left, difficulty and unspent gold. The same seeds always give the same result, so run it before and after a balance change. `--page=FILE` tests another build, `--set=pressRise:.4` tries a different value from `TUNE` in `src/62-game.js`, `--first=N` picks other seeds and `--json=FILE` saves every battle. It also looks for Chrome on your path and in Playwright's folder.
 
 URL flags, for example `index.html#seed=4&fps=1`:
 
