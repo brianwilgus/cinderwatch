@@ -1,6 +1,6 @@
 // Plays the game with the AI commander at full speed, without drawing, and reports how hard each battlefield was.
 // Usage: node tools/balance.js [--seeds=12] [--first=1] [--levels=8] [--jobs=8] [--page=index.html] [--set=name:value,...] [--json=out.json]
-const { spawn } = require('child_process'); const fs = require('fs'); const os = require('os'); const path = require('path');
+const fs = require('fs'); const os = require('os'); const path = require('path'); const { launch, sleep, fail } = require('./chrome');
 const ROOT = path.dirname(__dirname);
 const USAGE = 'usage: node tools/balance.js [--seeds=12] [--first=1] [--levels=8] [--jobs=8] [--page=index.html] [--set=name:value,...] [--json=out.json]';
 const opt = { seeds: 12, first: 1, levels: 8, jobs: Math.max(1, Math.min(8, os.cpus().length >> 1)), page: path.join(ROOT, 'index.html'), set: '', json: '' };
@@ -12,18 +12,6 @@ for (const a of process.argv.slice(2)) {
 for (const k of ['seeds', 'first', 'levels', 'jobs']) if (!Number.isInteger(opt[k]) || opt[k] < 1) { console.error('--' + k + ' must be a whole number of at least 1\n' + USAGE); process.exit(2); }
 const tune = {};
 for (const p of opt.set.split(',').filter(Boolean)) { const [k, v] = p.split(':'); if (!k || v === undefined || !isFinite(+v)) { console.error('bad --set entry: ' + p); process.exit(2); } tune[k] = +v; }
-
-function findChrome() {
-  if (process.env.CHROME) return process.env.CHROME;
-  const list = ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'];
-  for (const d of (process.env.PATH || '').split(path.delimiter)) for (const n of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) list.push(path.join(d, n));
-  const pw = path.join(os.homedir(), '.cache/ms-playwright');
-  if (fs.existsSync(pw)) for (const d of fs.readdirSync(pw).sort().reverse()) list.push(path.join(pw, d, 'chrome-headless-shell-linux64/chrome-headless-shell'), path.join(pw, d, 'chrome-linux64/chrome'));
-  return list.find(f => fs.existsSync(f));
-}
-const CHROME = findChrome();
-if (!CHROME) { console.error('Chrome not found. Set CHROME to its path.'); process.exit(2); }
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Runs inside the page: one run from battlefield 1 until a defeat or until `levels` battlefields are held.
 function play(levels, tune) {
@@ -51,14 +39,8 @@ function play(levels, tune) {
 }
 
 async function worker(seeds, results) {
-  const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'cinderwatch-balance-'));
-  const mac = process.platform === 'darwin';
-  const chrome = spawn(CHROME, ['--headless=new', '--use-angle=' + (mac ? 'metal' : 'swiftshader'), '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--window-size=1280,720', '--remote-debugging-port=0', '--user-data-dir=' + prof, '--mute-audio', '--no-first-run', 'about:blank'], { stdio: 'ignore' });
-  let dead = null; chrome.on('error', e => { dead = e; }); chrome.on('exit', c => { dead = dead || new Error('Chrome exited with code ' + c); });
+  const chrome = await launch(['--window-size=1280,720']), port = chrome.port;
   try {
-    let port = 0; const pf = path.join(prof, 'DevToolsActivePort');
-    for (let i = 0; i < 100 && !port; i++) { if (dead) throw dead; await sleep(100); if (fs.existsSync(pf)) port = +fs.readFileSync(pf, 'utf8').split('\n')[0]; }
-    if (!port) throw new Error('Chrome did not open its debugging port');
     while (seeds.length) {
       const seed = seeds.shift();
       const tab = await (await fetch('http://127.0.0.1:' + port + '/json/new?about:blank', { method: 'PUT' })).json();
@@ -76,7 +58,7 @@ async function worker(seeds, results) {
       console.error('seed ' + seed + ': ' + (l.held ? 'held all ' + battles.length : 'fell on battlefield ' + l.level + ', wave ' + l.wave));
       await fetch('http://127.0.0.1:' + port + '/json/close/' + tab.id); ws.close();
     }
-  } finally { chrome.kill(); await sleep(300); fs.rmSync(prof, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+  } finally { await chrome.close(); }
 }
 
 (async () => {
@@ -94,4 +76,4 @@ async function worker(seeds, results) {
   console.log(falls + ' of ' + results.length + ' runs fell within ' + opt.levels + ' battlefields (' + ((Date.now() - t0) / 1000).toFixed(0) + ' s)');
   if (opt.json) fs.writeFileSync(opt.json, JSON.stringify({ page: path.resolve(opt.page), tune, levels: opt.levels, results }, null, 1));
   process.exit(0);
-})().catch(e => { console.error(e.message); process.exit(1); });
+})().catch(fail);

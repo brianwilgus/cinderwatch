@@ -1,9 +1,12 @@
-const { spawn } = require('child_process'); const fs = require('fs'); const path = require('path'); const os = require('os');
+const { spawn, spawnSync } = require('child_process'); const fs = require('fs'); const path = require('path'); const { launch, connect, sleep, quit: end, fail } = require('./chrome');
 const ROOT = path.dirname(__dirname), FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const [mode, seed, arg, out] = process.argv.slice(2); const W = +(process.env.W || 1920), H = +(process.env.H || 1080);
-const port = 9400 + Math.floor(Math.random() * 400), prof = path.join(os.tmpdir(), 'cinderwatch-rec-' + port);
-const chrome = spawn(process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--force-device-scale-factor=1', '--window-size=' + W + ',' + H, '--remote-debugging-port=' + port, '--user-data-dir=' + prof, '--mute-audio', 'about:blank'], { stdio: 'ignore' });
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+if (mode === 'capture' && !process.env.AUDIO_ONLY) {
+  const r = spawnSync(FFMPEG, ['-hide_banner', '-encoders'], { encoding: 'utf8' });
+  if (r.error) { console.error('ffmpeg not found. Install it, or set FFMPEG to its path.'); process.exit(2); }
+  if (!/ libx264 /.test(r.stdout)) { console.error('This ffmpeg cannot encode H.264 (no libx264): ' + FFMPEG + '. Set FFMPEG to a full build.'); process.exit(2); }
+}
+const finished = p => new Promise((ok, no) => { p.on('error', no); p.on('close', c => c === 0 ? ok() : no(new Error('ffmpeg failed with code ' + c))); });
 const PAGE = `(() => {
   const cv = document.createElement('canvas'), gl = document.getElementById('gl'), hud = document.getElementById('hud');
   cv.width = gl.width; cv.height = gl.height; const c2 = cv.getContext('2d');
@@ -51,9 +54,8 @@ const PAGE = `(() => {
   return cv.width + 'x' + cv.height;
 })()`;
 (async () => {
-  let ws = null;
-  for (let i = 0; i < 60 && !ws; i++) { await sleep(150); try { const j = await (await fetch('http://127.0.0.1:' + port + '/json')).json(); const pg = j.find(t => t.type === 'page'); if (pg) ws = new WebSocket(pg.webSocketDebuggerUrl); } catch (e) { } }
-  await new Promise(r => ws.addEventListener('open', r));
+  const chrome = await launch(['--force-device-scale-factor=1', '--window-size=' + W + ',' + H]);
+  const ws = await connect(chrome.port);
   let id = 0; const pend = new Map(); let onFrame = null;
   ws.addEventListener('message', ev => {
     const m = JSON.parse(ev.data);
@@ -67,10 +69,11 @@ const PAGE = `(() => {
   await send('Runtime.enable'); await send('Page.enable'); await send('Runtime.addBinding', { name: '__emit' });
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: 'file://' + ROOT + '/index.html#seed=' + seed + '&manual=1&noscale=1' });
-  await sleep(1500);
+  let ready = false; for (let i = 0; i < 300 && !ready; i++) { await sleep(100); ready = await ev('!!window.__cw'); }
+  if (!ready) throw new Error('the game did not start');
   if (process.env.PRE) await ev(process.env.PRE + '; 1');
   console.log('canvas', await ev(PAGE));
-  const quit = async () => { ws.close(); chrome.kill(); await sleep(200); try { fs.rmSync(prof, { recursive: true, force: true }); } catch (e) { } process.exit(0); };
+  const quit = () => { ws.close(); return end(); };
   if (mode === 'scan') {
     const total = Math.round(+arg * 60);
     for (let f = 0; f < total; f += 600) { const l = await ev('__rec.advance(' + Math.min(600, total - f) + ', false)'); if (l) console.log(l); }
@@ -90,19 +93,20 @@ const PAGE = `(() => {
     console.log(await ev('__rec.initAudio(' + (end / 60 + 0.4) + ')'));
     const AO = !!process.env.AUDIO_ONLY;
     const ff = AO ? null : spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', '60', '-c:v', 'png', '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '10', '-pix_fmt', 'yuv420p', tmp], { stdio: ['pipe', 'inherit', 'inherit'] });
+    let ffErr = null; const ffDone = ff && finished(ff).catch(e => { ffErr = e; }); if (ff) ff.stdin.on('error', () => { });
     let nOut = 0; onFrame = url => { ff.stdin.write(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64')); nOut++; };
     let cur = 0;
     for (const [a, b] of ranges) {
       for (let n = a - cur; n > 0; n -= 600) await ev('__rec.advance(' + Math.min(600, n) + ', false, true)');
-      for (let f = a; f < b; f += 30) { await ev('__rec.advance(' + Math.min(30, b - f) + ', ' + !AO + ', true)'); process.stdout.write('\rframes ' + nOut + '   '); }
+      for (let f = a; f < b; f += 30) { await ev('__rec.advance(' + Math.min(30, b - f) + ', ' + !AO + ', true)'); if (ffErr) throw ffErr; process.stdout.write('\rframes ' + nOut + '   '); }
       cur = b;
     }
-    if (!AO) { await sleep(300); ff.stdin.end(); await new Promise(r => ff.on('close', r)); console.log('\nvideo frames', nOut); }
+    if (!AO) { await sleep(300); ff.stdin.end(); await ffDone; if (ffErr) throw ffErr; console.log('\nvideo frames', nOut); }
     const a = JSON.parse(await ev('__rec.wav(' + JSON.stringify(ranges) + ')')); fs.writeFileSync(wav, Buffer.from(a.b64, 'base64')); console.log('audio peak', a.peak, 'rms', a.rms);
     if (AO || process.env.MASTER_ONLY) return quit();
     const dur = nOut / 60, mux = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-i', tmp, '-i', wav, '-vf', 'fade=t=out:st=' + (dur - 0.5).toFixed(2) + ':d=0.5', '-af', 'afade=t=in:st=0:d=0.05,afade=t=out:st=' + (dur - 0.7).toFixed(2) + ':d=0.7', '-c:v', 'libx264', '-preset', 'slow', '-crf', process.env.CRF || '19', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], { stdio: 'inherit' });
-    await new Promise(r => mux.on('close', r)); console.log('wrote', out);
+    await finished(mux); console.log('wrote', out);
     return quit();
   }
   return quit();
-})();
+})().catch(fail);

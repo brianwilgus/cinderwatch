@@ -1,6 +1,15 @@
-const PX = (() => {
-  const LINE = 9, CAP = 7, GAP = 1, CACHE_MAX = 500;
+// Pixel font and icons, drawn from text patterns. The result is an object with text(),
+// measure(), icon() and iconSize().
 
+const PX = (() => {
+  // Line height, capital height, space between letters, and how many drawn strings to keep.
+  const LINE = 9,
+    CAP = 7,
+    GAP = 1,
+    CACHE_MAX = 500;
+
+  // Each letter is its rows from top to bottom, separated by '/'. '#' is a filled pixel.
+  // A number and a colon in front give the number of empty rows above it.
   const SRC = {
     '!': '#/#/#/#/#/./#',
     '"': '#.#/#.#',
@@ -107,15 +116,21 @@ const PX = (() => {
   };
   const UNKNOWN_SRC = '1:####/#..#/#..#/#..#/#..#/####';
 
+  // Convert a pattern to one number per row, with one bit per pixel.
   function parse(def) {
-    let off = 0, s = def;
-    if (s.length > 1 && s[1] === ':' && s[0] >= '0' && s[0] <= '9') { off = +s[0]; s = s.slice(2); }
+    let off = 0,
+      s = def;
+    if (s.length > 1 && s[1] === ':' && s[0] >= '0' && s[0] <= '9') {
+      off = +s[0];
+      s = s.slice(2);
+    }
     const rows = s.split('/');
     let w = 0;
     for (const r of rows) if (r.length > w) w = r.length;
     const bits = new Uint8Array(LINE);
     for (let i = 0; i < rows.length && off + i < LINE; i++) {
-      const r = rows[i]; let b = 0;
+      const r = rows[i];
+      let b = 0;
       for (let x = 0; x < r.length; x++) if (r[x] === '#') b |= 1 << x;
       bits[off + i] = b;
     }
@@ -127,15 +142,30 @@ const PX = (() => {
   for (const ch in SRC) glyphs.set(ch, parse(SRC[ch]));
   const UNKNOWN = parse(UNKNOWN_SRC);
 
+  // Width of a string in font pixels.
   function measure(str) {
     str = String(str);
-    let w = 0, n = 0;
-    for (const ch of str) { w += (glyphs.get(ch) || UNKNOWN).w + GAP; n++; }
+    let w = 0,
+      n = 0;
+    for (const ch of str) {
+      w += (glyphs.get(ch) || UNKNOWN).w + GAP;
+      n++;
+    }
     return n ? w - GAP : 0;
   }
 
+  // Finished strings and icons as small canvases. When it is full, the one unused for longest goes.
   const cache = new Map();
-  const DIRS = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+  const DIRS = [
+    [-1, -1],
+    [0, -1],
+    [1, -1],
+    [-1, 0],
+    [1, 0],
+    [-1, 1],
+    [0, 1],
+    [1, 1],
+  ];
 
   function remember(key, entry) {
     cache.set(key, entry);
@@ -143,15 +173,25 @@ const PX = (() => {
     return entry;
   }
 
+  // Draw a string once, with its optional shadow and outline, and keep the canvas.
   function run(str, color, shadow, outline) {
     const key = 't\u0001' + str + '\u0001' + color + '\u0001' + shadow + '\u0001' + outline;
     const hit = cache.get(key);
-    if (hit) { cache.delete(key); cache.set(key, hit); return hit; }
+    if (hit) {
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit;
+    }
     const gl = [];
     let w = 0;
-    for (const ch of str) { const g = glyphs.get(ch) || UNKNOWN; gl.push(g); w += g.w + GAP; }
+    for (const ch of str) {
+      const g = glyphs.get(ch) || UNKNOWN;
+      gl.push(g);
+      w += g.w + GAP;
+    }
     if (gl.length) w -= GAP;
-    const o = outline ? 1 : 0, sh = shadow ? 1 : 0;
+    const o = outline ? 1 : 0,
+      sh = shadow ? 1 : 0;
     const cv = document.createElement('canvas');
     cv.width = Math.max(1, w + 2 * o + sh);
     cv.height = LINE + 2 * o + sh;
@@ -160,8 +200,13 @@ const PX = (() => {
       let x = o + dx;
       for (const g of gl) {
         for (let r = 0; r < LINE; r++) {
-          let b = g.bits[r], cx = 0;
-          while (b) { if (b & 1) c.fillRect(x + cx, o + r + dy, 1, 1); b >>= 1; cx++; }
+          let b = g.bits[r],
+            cx = 0;
+          while (b) {
+            if (b & 1) c.fillRect(x + cx, o + r + dy, 1, 1);
+            b >>= 1;
+            cx++;
+          }
         }
         x += g.w + GAP;
       }
@@ -171,7 +216,10 @@ const PX = (() => {
       paint(1, 1);
       if (outline) for (const d of DIRS) paint(d[0] + 1, d[1] + 1);
     }
-    if (outline) { c.fillStyle = outline; for (const d of DIRS) paint(d[0], d[1]); }
+    if (outline) {
+      c.fillStyle = outline;
+      for (const d of DIRS) paint(d[0], d[1]);
+    }
     c.fillStyle = color;
     paint(0, 0);
     return remember(key, { cv, w, o });
@@ -179,6 +227,7 @@ const PX = (() => {
 
   const NOOPT = {};
 
+  // Draw a string at scale s and return its width. Options: align ('c' or 'r'), alpha, shadow, outline.
   function text(ctx, str, x, y, s, color, opts) {
     str = String(str);
     if (!str.length) return 0;
@@ -187,8 +236,10 @@ const PX = (() => {
     const e = run(str, color || '#ffffff', op.shadow || '', op.outline || '');
     const wpx = e.w * s;
     let dx = x;
-    if (op.align === 'c') dx = x - wpx / 2; else if (op.align === 'r') dx = x - wpx;
-    dx = Math.round(dx); const dy = Math.round(y);
+    if (op.align === 'c') dx = x - wpx / 2;
+    else if (op.align === 'r') dx = x - wpx;
+    dx = Math.round(dx);
+    const dy = Math.round(y);
     const a = op.alpha === undefined ? 1 : op.alpha;
     if (a <= 0) return wpx;
     if (ctx.imageSmoothingEnabled) ctx.imageSmoothingEnabled = false;
@@ -199,27 +250,28 @@ const PX = (() => {
     return wpx;
   }
 
+  // Icon colours. Each letter in an icon pattern is one of these, and '.' is empty.
   const PAL = {
-    G: '#e8b04a', g: '#a8742a', Y: '#ffe2a0',
-    B: '#e9dfc8', b: '#b9ad93',
-    E: '#ff8a3c', e: '#c9481e', d: '#7a2a14',
-    C: '#8fc7ff', c: '#4f86c6',
-    S: '#9aa3b0', s: '#5b6472', k: '#353b49',
-    W: '#8a6a48', w: '#5a4330',
+    G: '#e8b04a',
+    g: '#a8742a',
+    Y: '#ffe2a0',
+    B: '#e9dfc8',
+    b: '#b9ad93',
+    E: '#ff8a3c',
+    e: '#c9481e',
+    d: '#7a2a14',
+    C: '#8fc7ff',
+    c: '#4f86c6',
+    S: '#9aa3b0',
+    s: '#5b6472',
+    k: '#353b49',
+    W: '#8a6a48',
+    w: '#5a4330',
     o: '#0b0d14',
   };
 
   const ICONS = {
-    coin: [
-      '..oooo..',
-      '.oYYGGo.',
-      'oYGGGGgo',
-      'oYGgGGgo',
-      'oGGgGGgo',
-      'oGGGGggo',
-      '.oGgggo.',
-      '..oooo..',
-    ],
+    coin: ['..oooo..', '.oYYGGo.', 'oYGGGGgo', 'oYGgGGgo', 'oGGgGGgo', 'oGGGGggo', '.oGgggo.', '..oooo..'],
     flame: [
       '....o...',
       '...oEo..',
@@ -255,17 +307,7 @@ const PX = (() => {
       'Wed...de',
       'W.......',
     ],
-    hourglass: [
-      'WWWWWWW',
-      '.S...S.',
-      '.SGGGS.',
-      '..SGS..',
-      '...S...',
-      '..SGS..',
-      '.S.G.S.',
-      '.SGGGS.',
-      'WWWWWWW',
-    ],
+    hourglass: ['WWWWWWW', '.S...S.', '.SGGGS.', '..SGS..', '...S...', '..SGS..', '.S.G.S.', '.SGGGS.', 'WWWWWWW'],
     sound: [
       '...B......',
       '..BB...G..',
@@ -368,16 +410,7 @@ const PX = (() => {
       '...EeE...',
       '....e....',
     ],
-    helm: [
-      '....E....',
-      '..SSSSS..',
-      '.SBSSSSs.',
-      '.SSSSSSs.',
-      '.SooSoos.',
-      '.SS.S.ss.',
-      '.SS.S.ss.',
-      '..S...s..',
-    ],
+    helm: ['....E....', '..SSSSS..', '.SBSSSSs.', '.SSSSSSs.', '.SooSoos.', '.SS.S.ss.', '.SS.S.ss.', '..S...s..'],
     hand: [
       '...oo....',
       '..oBBo...',
@@ -389,20 +422,8 @@ const PX = (() => {
       '.oBBBBbo.',
       '..ooooo..',
     ],
-    star: [
-      '..Y..',
-      'YGGGG',
-      '.GGG.',
-      'GG.Gg',
-      'G...g',
-    ],
-    starEmpty: [
-      '..s..',
-      'sssss',
-      '.sss.',
-      'ss.ss',
-      's...s',
-    ],
+    star: ['..Y..', 'YGGGG', '.GGG.', 'GG.Gg', 'G...g'],
+    starEmpty: ['..s..', 'sssss', '.sss.', 'ss.ss', 's...s'],
   };
 
   const iconMeta = {};
@@ -416,16 +437,25 @@ const PX = (() => {
   function iconCanvas(name) {
     const key = 'i\u0001' + name;
     const hit = cache.get(key);
-    if (hit) { cache.delete(key); cache.set(key, hit); return hit; }
-    const rows = ICONS[name], m = iconMeta[name];
+    if (hit) {
+      cache.delete(key);
+      cache.set(key, hit);
+      return hit;
+    }
+    const rows = ICONS[name],
+      m = iconMeta[name];
     const cv = document.createElement('canvas');
-    cv.width = m[0]; cv.height = m[1];
+    cv.width = m[0];
+    cv.height = m[1];
     const c = cv.getContext('2d');
     for (let y = 0; y < rows.length; y++) {
       const r = rows[y];
       for (let x = 0; x < r.length; x++) {
         const col = PAL[r[x]];
-        if (col) { c.fillStyle = col; c.fillRect(x, y, 1, 1); }
+        if (col) {
+          c.fillStyle = col;
+          c.fillRect(x, y, 1, 1);
+        }
       }
     }
     return remember(key, { cv });
