@@ -114,7 +114,9 @@ This joins `src/*.js` into `index.html` and inlines three.js from `vendor/`.
 
 ## Development tools
 
-These tools drive headless Chrome and need Node 22 or newer. Set `CHROME` if Chrome is not in the default macOS location, and `FFMPEG` if `ffmpeg` is not on your path.
+These tools drive headless Chrome on macOS or Linux and need Node 22 or newer. `tools/chrome.js` looks for Chrome in the default macOS location, on your path and in Playwright's folder; set `CHROME` to use another one. It draws with Metal on macOS and with the GPU through EGL on Linux, or in software (much slower) if there is no GPU. Set `ANGLE` to choose, for example `ANGLE=vulkan` or `ANGLE=swiftshader`.
+
+Only `record.js capture` needs `ffmpeg`, and it has to include the `libx264` encoder. Set `FFMPEG` if it is not on your path.
 
 ```bash
 node tools/cdp.js "seed=4&ff=30" wait:2000 shot:battle eval:"__cw.G.lives"
@@ -137,7 +139,7 @@ node tools/record.js capture 4 5130-5490,9870-10230 out.mp4
 node tools/balance.js --seeds=12 --levels=8
 ```
 
-`balance.js` lets the AI commander play whole runs at full speed without drawing, and prints how each battlefield went: runs that fell, leaks, lives left, difficulty and unspent gold. The same seeds always give the same result, so run it before and after a balance change. `--page=FILE` tests another build, `--set=pressRise:.4` tries a different value from `TUNE` in `src/62-game.js`, `--first=N` picks other seeds and `--json=FILE` saves every battle. It also looks for Chrome on your path and in Playwright's folder.
+`balance.js` lets the AI commander play whole runs at full speed without drawing, and prints how each battlefield went: runs that fell, leaks, lives left, difficulty and unspent gold. The same seeds always give the same result, so run it before and after a balance change. `--page=FILE` tests another build, `--set=pressRise:.4` tries a different value from `TUNE` in `src/62-game.js`, `--first=N` picks other seeds and `--json=FILE` saves every battle.
 
 URL flags, for example `index.html#seed=4&fps=1`:
 
