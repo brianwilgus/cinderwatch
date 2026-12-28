@@ -1,16 +1,18 @@
-# Cinderwatch
+# Cinderwatch **REVAMPED**
 
 A self-playing 3D isometric tower defense in a single HTML file.
 
 A handful of firelit towers hold the great beacon of a ruined keep against endless columns of monsters, across five lands from a dark mountain pass to a snowfield, a bog, a lava scar and a desert at dusk. An AI commander plays from the moment the page loads, and you can take over at any time.
 
-**[Play it in your browser](https://kevintngo.github.io/cinderwatch/)** · [Watch 20 seconds of gameplay](https://kevintngo.github.io/cinderwatch/media/gameplay-20s.mp4)
+The original Cinderwatch is epic.  I loved it so much I wanted to add more tower upgrades, allow towers to choose their targets, raise the difficulty significantly and add some more in-depth documentation.  This is what has been added to the *REVAMPED* version.
+
+**[Play it in your browser](https://brianwilgus.github.io/cinderwatch-revamped/)** · [Play the original](https://kevintngo.github.io/cinderwatch/) · [Watch 20 seconds of the original](https://kevintngo.github.io/cinderwatch/media/gameplay-20s.mp4) · [Field guide: every tower, monster and boss](docs/field-guide.md)
 
 ![A bone giant falls apart between the towers](media/screenshot.jpg)
 
 ## What is in it
 
-- **Four towers, three levels each**, raised piece by piece inside scaffolding: archer tower, bombard, storm spire and guard post.
+- **Four towers, three levels each with two different fourth level upgrades**, raised piece by piece inside scaffolding: archer tower, bombard, storm spire and guard post.  Towers can also choose their targets.
 - **Twenty kinds of monster**, each with its own model and trick. Skeletons, giant rats, slimes that split, shield-bearing knights and bats are joined by:
   - ghouls that run faster as they are hurt, dire wolves, and cave spiders and scarabs that slip past the guards
   - sappers whose powder keg blows up friend and foe, and wraiths that arrows and swords pass through while they fade
@@ -24,6 +26,8 @@ A handful of firelit towers hold the great beacon of a ruined keep against endle
 - **A miniature look.** The scene is drawn at about half resolution, then given an ordered dither, a depth-aware tilt-shift blur, a vignette and film grain.
 - **No asset files.** Every model, texture and sound is generated in code.
 - **Small comforts.** The first time each monster appears, a line says what it does. Tower menus show what the next level brings. The wave plate shows the gold for calling a wave early. Your best wave and your mute setting are remembered.
+
+The [field guide](docs/field-guide.md) has the numbers and a picture of every tower, monster and boss, and shows how each battlefield gets harder.
 
 ![Frostfall, Mirefen, Emberscar and Duskmesa](media/biomes.jpg)
 
@@ -125,6 +129,7 @@ This joins `src/*.js` into `index.html` and inlines three.js from `vendor/`.
 | `src/70-pixelfont.js`, `72-ui.js` | Pixel font, HUD, menus, input |
 | `src/80-audio.js` | Synthesized sound |
 | `src/90-main.js` | Camera and main loop |
+| `docs/` | The field guide and its pictures |
 | `tools/` | Build script and test tools |
 
 ## Development tools
@@ -161,6 +166,12 @@ node tools/check.js
 ```
 
 `check.js` tells you whether a build is safe to push. It confirms that `index.html` matches `src/`, then plays and draws a battlefield in each of the five lands, lets it crumble and starts the next one. It fails on any error or warning in the browser console (including shader errors), a blank picture, a position that is not a number, or a network request. GitHub runs it on every push, along with a short `balance.js` run, through `.github/workflows/check.yml`.
+
+```bash
+node tools/guide.js
+```
+
+`guide.js` rebuilds the [field guide](docs/field-guide.md) from the game's own data and takes its pictures again, so run it after changing a tower or monster. `--text` updates only the tables, and `--only=rat,archer-3` retakes only those pictures.
 
 URL flags, for example `index.html#seed=4&fps=1`:
 
