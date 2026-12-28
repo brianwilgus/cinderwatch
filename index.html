@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Cinderwatch</title>
+<title>Cinderwatch REVAMPED</title>
 <meta name="description" content="Cinderwatch: a self-playing 3D isometric tower defense in a single HTML file.">
 <meta id="vp" name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#020308">
@@ -27,7 +27,7 @@ canvas{position:fixed;left:0;top:0;width:100%;height:100%;display:block;touch-ac
 <canvas id="gl"></canvas>
 <canvas id="hud"></canvas>
 <div id="safe"></div>
-<div id="load">Cinderwatch<br><small>Lighting the beacon</small></div>
+<div id="load">Cinderwatch REVAMPED<br><small>Lighting the beacon</small></div>
 <script>var THREE=(function(){/**
  * @license
  * Copyright 2010-2024 Three.js Authors
@@ -14497,23 +14497,25 @@ const UI = (() => {
       const a = sat(Math.min((U.titleT - 0.4) * 1.5, (6.6 - U.titleT) * 1.2));
       if (a > 0) {
         const sc = s * 2,
-          t1 = 'Cinderwatch',
+          room = Wr - iL - 6 * s,
+          name = 'Cinderwatch REVAMPED',
+          // Narrow screens get the title on two lines.
+          t1 = PX.measure(name) * sc + pad * 4 > room ? name.split(' ') : [name],
           full = G.B.bio.name + ' · The commander plays until you take over.',
-          t2 =
-            tw(full) + pad * 4 > Wr - iL - 6 * s
-              ? [G.B.bio.name, 'The commander plays', 'until you take over.']
-              : [full];
+          t2 = tw(full) + pad * 4 > room ? [G.B.bio.name, 'The commander plays', 'until you take over.'] : [full];
         if (G.best > 5) t2.push('Best run: wave ' + G.best);
-        let w = PX.measure(t1) * sc;
+        let w = 0;
+        for (const l of t1) w = Math.max(w, PX.measure(l) * sc);
         for (const l of t2) w = Math.max(w, tw(l));
         w += pad * 4;
-        const h = PX.LINE * sc + LH * t2.length + pad * 2 + 2 * s,
+        const h1 = PX.LINE * sc * t1.length,
+          h = h1 + LH * t2.length + pad * 2 + 2 * s,
           yy = Hb - h - 12 * s - zb;
         c.globalAlpha = a;
         plate(Math.round(W / 2 - w / 2), yy, w, h);
-        PX.text(c, t1, W / 2, yy + pad, sc, '#ffd9a8', { align: 'c' });
+        t1.forEach((l, k) => PX.text(c, l, W / 2, yy + pad + k * PX.LINE * sc, sc, '#ffd9a8', { align: 'c' }));
         t2.forEach((l, k) =>
-          text(l, W / 2, yy + pad + PX.LINE * sc + s + k * LH, k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, {
+          text(l, W / 2, yy + pad + h1 + s + k * LH, k === 0 && t2.length > 1 ? COLR.tx : COLR.dim, {
             align: 'c',
           }),
         );
