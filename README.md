@@ -6,7 +6,7 @@ A handful of firelit towers hold the great beacon of a ruined keep against endle
 
 The original Cinderwatch is epic.  I loved it so much I wanted to add more tower upgrades, allow towers to choose their targets, raise the difficulty significantly and add some more in-depth documentation.  This is what has been added to the *REVAMPED* version.
 
-**[Play it in your browser](https://kevintngo.github.io/cinderwatch/)** · [Watch 20 seconds of gameplay](https://kevintngo.github.io/cinderwatch/media/gameplay-20s.mp4) · [Field guide: every tower, monster and boss](docs/field-guide.md)
+**[Play it in your browser](https://brianwilgus.github.io/cinderwatch-revamped/)** · [Play the original](https://kevintngo.github.io/cinderwatch/) · [Watch 20 seconds of the original](https://kevintngo.github.io/cinderwatch/media/gameplay-20s.mp4) · [Field guide: every tower, monster and boss](docs/field-guide.md)
 
 ![A bone giant falls apart between the towers](media/screenshot.jpg)
 
