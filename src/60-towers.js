@@ -86,6 +86,45 @@ const TOWER = {
   },
 };
 
+// The final upgrade: at the top level a tower may take one of two paths, and keeps it for good.
+// `set` replaces the top level's values in TOWER, and may add `shots` (arrows per release)
+// or `armor` (share of each blow a footman still feels). `desc` is the line shown in the menu.
+const PATHS = {
+  archer: {
+    volley: { name: 'Volley', cost: 260, desc: 'Three arrows per shot', set: { shots: 3, dmg: 9, rate: 0.82 } },
+    longbow: { name: 'Longbow', cost: 240, desc: 'Far more range, harder hits', set: { range: 10.1, dmg: 20 } },
+  },
+  bombard: {
+    great: { name: 'Great shells', cost: 320, desc: 'Much wider, stronger blasts', set: { splash: 2.8, dmg: 105 } },
+    twin: { name: 'Twin guns', cost: 320, desc: 'Fires much more often', set: { rate: 1.55 } },
+  },
+  spire: {
+    chain: { name: 'Long chain', cost: 300, desc: 'Jumps to many more', set: { jumps: 10, dmg: 38 } },
+    chill: {
+      name: 'Deep chill',
+      cost: 280,
+      desc: 'Slows far more, for longer',
+      set: { slow: 0.65, slowT: 2.5, dmg: 38 },
+    },
+  },
+  guard: {
+    muster: { name: 'Muster', cost: 280, desc: 'Four footmen, back sooner', set: { n: 4, rate: 3.5 } },
+    knights: {
+      name: 'Knights',
+      cost: 280,
+      desc: 'Plate armor, harder hits',
+      set: { hp: 250, dmg: 24, armor: 0.7 },
+    },
+  },
+};
+// A copy of a tower's data with the values of a path at the top level.
+function pathDef(kind, path) {
+  const d = Object.assign({}, TOWER[kind]),
+    set = PATHS[kind][path].set;
+  for (const k in set) d[k] = [d[k] ? d[k][0] : 1, d[k] ? d[k][1] : 1, set[k]];
+  return d;
+}
+
 // What a tower may aim at. The player chooses one for each tower.
 const TARGET_MODES = {
   first: { name: 'First', desc: 'furthest along' },
@@ -97,7 +136,8 @@ const TOWER_KINDS = ['archer', 'bombard', 'spire', 'guard'];
 
 // The model of a tower at a level. Returns pieces, which are dropped in one by one while the
 // tower is built, and mounts, the points where flames, archers, guns and doors go.
-function blueprint(kind, lvl) {
+// `path` is the final upgrade, or null.
+function blueprint(kind, lvl, path = null) {
   const pieces = [],
     mounts = {};
   const piece = (id, order, fn) => {
@@ -140,8 +180,8 @@ function blueprint(kind, lvl) {
   };
   if (kind === 'archer') {
     const bH = [0.25, 1.0, 1.9][lvl],
-      H = [2.0, 2.7, 3.35][lvl],
-      W = [0.75, 0.85, 0.93][lvl],
+      H = path === 'longbow' ? 4.3 : [2.0, 2.7, 3.35][lvl],
+      W = path === 'volley' ? 1.08 : [0.75, 0.85, 0.93][lvl],
       bs = [0.5, 0.62, 0.8][lvl];
     piece('base', 0, S => {
       if (lvl === 0) {
@@ -250,7 +290,7 @@ function blueprint(kind, lvl) {
           yTop: 0,
           len: 0.36,
           z: 0,
-          col: COL.clothR,
+          col: path === 'volley' ? mulC(COL.gold, 0.7) : path === 'longbow' ? COL.clothB : COL.clothR,
           rng,
           nx: 3,
           ny: 2,
@@ -258,6 +298,37 @@ function blueprint(kind, lvl) {
           sway: 1.2,
         });
         S.merge(T, { p: [W - 0.06, H + 1.7, -W + 0.08], ao: null });
+      });
+    // Volley: barrels full of arrows. Longbow: tall shields around a lookout high above the rest.
+    if (path === 'volley')
+      piece('quivers', 8, S => {
+        for (const [x, z] of [
+          [W - 0.28, -0.15],
+          [-W + 0.28, 0.12],
+          [0.02, W - 0.24],
+        ]) {
+          S.cyl(0.15, 0.42, x, H + 0.31, z, wd, { n: 8, l: L_WOOD, rt: 1.15 });
+          S.cyl(0.165, 0.05, x, H + 0.38, z, iron, { n: 8, l: L_METAL });
+          for (let k = 0; k < 7; k++) {
+            const a = k * 2.4,
+              r = 0.03 + k * 0.012,
+              tx = x + Math.cos(a) * r * 2,
+              tz = z + Math.sin(a) * r * 2;
+            S.seg([x + Math.cos(a) * r, H + 0.45, z + Math.sin(a) * r], [tx, H + 0.86, tz], 0.012, 0.012, wl, {
+              l: L_WOOD,
+              n: 4,
+            });
+            S.box(0.05, 0.12, 0.05, tx, H + 0.86, tz, k & 1 ? COL.clothR : COL.gold, { l: L_CLOTH });
+          }
+        }
+      });
+    if (path === 'longbow')
+      piece('pavise', 8, S => {
+        for (const sg of [-1, 1])
+          for (const u of [-0.36, 0.36]) {
+            S.box(0.05, 0.86, 0.5, sg * (W + 0.1), H + 0.42, u, COL.clothB, { l: L_WOOD });
+            S.box(0.07, 0.74, 0.09, sg * (W + 0.11), H + 0.42, u, COL.steel, { l: L_METAL });
+          }
       });
     mounts.flame = [bx, by + bs * 0.7, bz];
     mounts.flameSize = bs;
@@ -364,8 +435,19 @@ function blueprint(kind, lvl) {
     mounts.flame2 = lvl === 2 ? [-lx, lh - 0.3, lz + 0.32] : null;
     mounts.top = H + 1.6;
     mounts.gun = [0, H + 0.15, 0.05];
-    mounts.gunLen = [0.95, 1.12, 1.25][lvl];
-    mounts.gunR = [0.15, 0.18, 0.215][lvl];
+    mounts.gunLen = path === 'great' ? 1.35 : [0.95, 1.12, 1.25][lvl];
+    mounts.gunR = path === 'great' ? 0.33 : path === 'twin' ? 0.17 : [0.15, 0.18, 0.215][lvl];
+    mounts.guns = path === 'twin' ? [-0.21, 0.21] : [0];
+    if (path === 'great')
+      piece('shells', 8, S => {
+        for (const [x, y, z] of [
+          [-0.62, 0.17, 0.05],
+          [-0.62, 0.17, -0.32],
+          [-0.66, 0.46, -0.13],
+        ])
+          S.sph(0.19, x, H + y + 0.12, z, mulC(iron, 0.8), { l: L_METAL, w: 7, h: 5, smooth: false });
+        S.cyl(Rr * 0.965 + 0.05, 0.12, 0, H * 0.62, 0, COL.bronze, { n: 10, l: L_METAL, rough: 0.45 });
+      });
   } else if (kind === 'spire') {
     const H = [2.7, 3.4, 4.1][lvl],
       bas = COL.basalt,
@@ -427,8 +509,23 @@ function blueprint(kind, lvl) {
       S.cyl(0.34, 0.12, 0, H - 0.02, 0, basL, { n: 4, l: L_ROCK, r: [0, PI / 4, 0] });
     });
     mounts.crystal = [0, H + 0.42, 0];
-    mounts.crystalS = [0.2, 0.24, 0.29][lvl];
-    mounts.shards = [0, 2, 4][lvl];
+    mounts.crystalS = path === 'chain' ? 0.38 : [0.2, 0.24, 0.29][lvl];
+    mounts.shards = path === 'chain' ? 9 : [0, 2, 4][lvl];
+    // Deep chill: ice growing up from the foot.
+    if (path === 'chill')
+      piece('ice', 8, S => {
+        for (let k = 0; k < 14; k++) {
+          const a = k * 2.4,
+            r = 0.5 + (k % 3) * 0.14,
+            h = 1.5 - (k % 5) * 0.24;
+          S.cone(0.13, h, Math.cos(a) * r, 0.2 + h / 2, Math.sin(a) * r, COL.ice, {
+            n: 5,
+            r: [Math.sin(a) * 0.22, 0, -Math.cos(a) * 0.22],
+            rough: 0.2,
+            emis: 0.16,
+          });
+        }
+      });
     mounts.rings = lvl === 2;
     mounts.top = H + 1.2;
     mounts.flame = null;
@@ -512,6 +609,29 @@ function blueprint(kind, lvl) {
           S.box(0.24, 0.26, 0.24, x + a * 0.35, th + 0.4, z + b * 0.35, mixC(sdk, sl, rng()), { l: L_MASON });
         S.box(0.1, 0.4, 0.06, x, th * 0.7, z + 0.41, COL.black, { jit: 0 });
       });
+    // Muster: a tent for the extra men. Knights: steel plates and gold shields on the front.
+    if (path === 'muster')
+      piece('tent', 7, S => {
+        const x = -W / 2 - 0.62,
+          z = -0.5;
+        S.cone(0.62, 1.15, x, 0.58, z, COL.clothB, { n: 6, l: L_CLOTH });
+        S.cone(0.2, 0.36, x, 1.06, z, mulC(COL.gold, 0.7), { n: 6, l: L_CLOTH });
+        S.box(0.3, 0.55, 0.06, x, 0.28, z + 0.5, COL.black, { jit: 0, r: [-0.45, 0, 0] });
+      });
+    if (path === 'knights')
+      piece('arms', 7, S => {
+        for (const sg of [-1, 1]) {
+          S.cyl(0.24, 0.06, sg * W * 0.35, 1.2, D / 2 + 0.05, COL.gold, {
+            n: 6,
+            r: [HPI, 0, 0],
+            l: L_METAL,
+            rough: 0.35,
+          });
+          S.cyl(0.15, 0.09, sg * W * 0.35, 1.2, D / 2 + 0.06, COL.steel, { n: 6, r: [HPI, 0, 0], l: L_METAL });
+          S.box(0.14, wh, 0.14, (sg * W) / 2, 0.16 + wh / 2, D / 2, COL.steel, { l: L_METAL, rough: 0.4 });
+        }
+        S.box(W + 0.5, 0.13, 0.18, 0, 0.16 + wh + 0.94, 0, COL.gold, { l: L_METAL, rough: 0.35 });
+      });
     const fx = W / 2 + 0.12,
       fz = D / 2 + 0.5,
       bs = [0.34, 0.46, 0.6][lvl];
@@ -586,10 +706,10 @@ function scaffoldGeo(w, h) {
 // True while a stunned tower updates, which makes findTarget return nothing.
 let TOWER_STUN = false;
 // Choose a monster in range, or null. A tie goes to whichever is furthest along the road.
-// Flyers count as further along than anything on the ground.
+// Flyers count as further along than anything on the ground. `skip` lists monsters to leave out.
 // Strongest compares full health, not remaining health, so a tower finishes what it started
 // instead of switching after every hit.
-function findTarget(x, z, range, air, ground, minRange = 0, mode = 'first') {
+function findTarget(x, z, range, air, ground, minRange = 0, mode = 'first', skip = null) {
   if (G.phase !== 'play' || TOWER_STUN) return null;
   let best = null,
     bp = -Infinity,
@@ -599,6 +719,7 @@ function findTarget(x, z, range, air, ground, minRange = 0, mode = 'first') {
   for (const m of G.mons) {
     if (m.dead || m.hp <= 0 || !m.vis) continue;
     if (m.fly ? !air : !ground) continue;
+    if (skip && skip.includes(m)) continue;
     const d = dist2(x, z, m.x, m.z);
     if (d > r2 || d < m2) continue;
     const lead = m.prog + (m.fly ? 2 : 0),
@@ -644,6 +765,7 @@ class Tower {
     this.kind = kind;
     this.idx = idx;
     this.lvl = 0;
+    this.path = null;
     this.def = TOWER[kind];
     this.x = pad.x;
     this.y = pad.y;
@@ -695,11 +817,16 @@ class Tower {
     pad.tower = this;
     this.gunYaw = 0;
     this.recoil = 0;
+    this.gunAt = 0;
     this.charge = 0;
     this.spin = rnd() * 6;
     this.hover = 0;
     this.appear = 0;
     this.begin();
+  }
+  // At the top level, with the final upgrade still to choose.
+  get choosing() {
+    return this.lvl >= 2 && !this.path;
   }
   get range() {
     return this.def.range[this.lvl];
@@ -713,7 +840,7 @@ class Tower {
   }
   // Start building or upgrading: pieces fall into place one after another.
   begin() {
-    const bp = blueprint(this.kind, this.lvl);
+    const bp = blueprint(this.kind, this.lvl, this.path);
     this.bp = bp;
     this.mounts = bp.mounts;
     this.bt = 0;
@@ -853,11 +980,12 @@ class Tower {
       L = mt.gunLen,
       r = mt.gunR,
       S = new Soup(),
-      br = this.lvl === 2 ? COL.iron : COL.bronze;
+      br = this.lvl === 2 ? COL.iron : COL.bronze,
+      span = r + mt.guns[mt.guns.length - 1];
     S.cyl(0.42, 0.12, 0, 0.06, 0, COL.woodD, { n: 8, l: L_WOOD });
     for (const sg of [-1, 1]) {
-      S.box(0.09, 0.34, 0.62, sg * (r + 0.07), 0.26, 0, COL.wood, { l: L_WOOD });
-      S.cyl(0.17, 0.07, sg * (r + 0.16), 0.17, -0.12, COL.woodD, { n: 8, r: [0, 0, HPI], l: L_WOOD });
+      S.box(0.09, 0.34, 0.62, sg * (span + 0.07), 0.26, 0, COL.wood, { l: L_WOOD });
+      S.cyl(0.17, 0.07, sg * (span + 0.16), 0.17, -0.12, COL.woodD, { n: 8, r: [0, 0, HPI], l: L_WOOD });
     }
     this.carriage = new THREE.Mesh(S.build(), MAT.world);
     this.carriage.castShadow = this.carriage.receiveShadow = true;
@@ -865,12 +993,14 @@ class Tower {
     this.group.add(this.carriage);
     const Bq = new Soup(),
       o = () => ({ n: 8, l: L_METAL, r: [HPI, 0, 0], rough: 0.42 });
-    Bq.cyl(r, L, 0, 0, L / 2 - 0.28, br, Object.assign(o(), { rt: 0.8 }));
-    Bq.cyl(r * 1.16, 0.12, 0, 0, L - 0.3, br, o());
-    Bq.cyl(r * 0.62, 0.03, 0, 0, L - 0.235, COL.black, Object.assign(o(), { jit: 0 }));
-    for (const z of [-0.2, L * 0.25, L * 0.55]) Bq.cyl(r * 1.1 - z * 0.03, 0.07, 0, 0, z, mulC(br, 0.8), o());
-    Bq.sph(r * 0.9, 0, 0, -0.3, br, { l: L_METAL, w: 6, h: 4, smooth: false, rough: 0.42 });
-    Bq.sph(r * 0.32, 0, 0, -0.3 - r * 0.9, mulC(br, 0.8), { l: L_METAL, w: 5, h: 3, smooth: false });
+    for (const x of mt.guns) {
+      Bq.cyl(r, L, x, 0, L / 2 - 0.28, br, Object.assign(o(), { rt: 0.8 }));
+      Bq.cyl(r * 1.16, 0.12, x, 0, L - 0.3, br, o());
+      Bq.cyl(r * 0.62, 0.03, x, 0, L - 0.235, COL.black, Object.assign(o(), { jit: 0 }));
+      for (const z of [-0.2, L * 0.25, L * 0.55]) Bq.cyl(r * 1.1 - z * 0.03, 0.07, x, 0, z, mulC(br, 0.8), o());
+      Bq.sph(r * 0.9, x, 0, -0.3, br, { l: L_METAL, w: 6, h: 4, smooth: false, rough: 0.42 });
+      Bq.sph(r * 0.32, x, 0, -0.3 - r * 0.9, mulC(br, 0.8), { l: L_METAL, w: 5, h: 3, smooth: false });
+    }
     this.barrel = new THREE.Mesh(Bq.build(), MAT.world);
     this.barrel.castShadow = this.barrel.receiveShadow = true;
     this.barrel.position.set(0, 0.4, 0);
@@ -922,6 +1052,16 @@ class Tower {
     if (this.lvl >= 2 || this.state !== 'active') return false;
     this.lvl++;
     this.spent += this.def.cost[this.lvl];
+    for (const m of this.men) m.lvlUp = true;
+    this.begin();
+    return true;
+  }
+  // Take the final upgrade `path`. From here on the tower has its own copy of the data.
+  specialise(path) {
+    if (!this.choosing || this.state !== 'active' || !PATHS[this.kind][path]) return false;
+    this.path = path;
+    this.spent += PATHS[this.kind][path].cost;
+    this.def = pathDef(this.kind, path);
     for (const m of this.men) m.lvlUp = true;
     this.begin();
     return true;
@@ -1030,6 +1170,7 @@ class Tower {
     TOWER_STUN = false;
   }
   // Each archer draws, aims and shoots separately, but all share one target.
+  // With the volley, the extra arrows go to other monsters in range, or to the same one if it is alone.
   updArcher(dt, d, lvl) {
     const tgt = findTarget(this.x, this.z, d.range[lvl], true, true, 0, this.target);
     for (const a of this.archers) {
@@ -1049,7 +1190,14 @@ class Tower {
         if (a.cool <= 0 && a.draw > 0.95) {
           a.cool = d.rate[lvl] * rr(0.9, 1.12);
           a.draw = 0;
-          shootArrow(p.x + Math.sin(a.yaw) * 0.3, p.y + 1.0, p.z + Math.cos(a.yaw) * 0.3, tgt, d.dmg[lvl], this);
+          const hit = [];
+          for (let j = d.shots ? d.shots[lvl] : 1; j > 0; j--) {
+            const m = hit.length
+              ? findTarget(this.x, this.z, d.range[lvl], true, true, 0, this.target, hit) || tgt
+              : tgt;
+            hit.push(m);
+            shootArrow(p.x + Math.sin(a.yaw) * 0.3, p.y + 1.0, p.z + Math.cos(a.yaw) * 0.3, m, d.dmg[lvl], this);
+          }
           sfx('bow', p.x, p.z, 0.6, rnd());
         }
       } else {
@@ -1079,7 +1227,11 @@ class Tower {
         this.cool = d.rate[lvl] * rr(0.95, 1.08);
         this.recoil = 1;
         this.carriage.updateMatrixWorld(true);
-        const mz = _tv.set(0, 0, this.mounts.gunLen - 0.2).applyMatrix4(this.barrel.matrixWorld);
+        // Twin guns fire in turn.
+        this.gunAt = (this.gunAt + 1) % this.mounts.guns.length;
+        const mz = _tv
+          .set(this.mounts.guns[this.gunAt], 0, this.mounts.gunLen - 0.2)
+          .applyMatrix4(this.barrel.matrixWorld);
         const gy = G.B.heightAt(q.x, q.z);
         G.shells.push({
           x0: mz.x,
@@ -1157,7 +1309,8 @@ class Tower {
     });
     if (this.ringG) this.ringG.rotation.y = -this.spin * 0.25;
     const k = (0.9 + 4.5 * c * c) * pulse * this.appear;
-    this.cmat.color.setRGB(0.28 * k, 0.62 * k, 1.15 * k);
+    if (this.path === 'chill') this.cmat.color.setRGB(0.62 * k, 0.95 * k, 1.15 * k);
+    else this.cmat.color.setRGB(0.28 * k, 0.62 * k, 1.15 * k);
     this.em.I = (d.light[lvl] + 70 * c * c) * pulse;
     const cp = this.w(this.mounts.crystal, _ap);
     FX.add.push(cp.x, cp.y, cp.z, 1.5 + c, 1.5 + c, 0, 0, 0.25, 0.55, 1.0, (0.1 + 0.22 * c) * pulse, 2, 0, 0, 0);

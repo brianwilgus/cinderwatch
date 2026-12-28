@@ -429,7 +429,7 @@ const MON = {
   giant: {
     name: 'Bone Giant',
     tip: 'Slow and enormous. Hit it with everything.',
-    hp: 1250,
+    hp: 1500,
     spd: 0.88,
     rad: 0.92,
     mass: 40,
@@ -437,11 +437,12 @@ const MON = {
     lives: 5,
     hitH: 2.2,
     top: 4.0,
-    dmg: 46,
+    dmg: 55,
     atkT: 1.7,
     eye: [5, 0.9, 0.2],
     scale: 2.7,
     boss: true,
+    armor: 0.85,
     death: 'bones',
     blade: true,
     cat: 'armor',
@@ -449,7 +450,7 @@ const MON = {
   ogre: {
     name: 'Ogre',
     tip: 'Smashes footmen aside.',
-    hp: 1400,
+    hp: 1680,
     spd: 0.8,
     rad: 1.0,
     mass: 46,
@@ -457,11 +458,12 @@ const MON = {
     lives: 5,
     hitH: 1.9,
     top: 3.4,
-    dmg: 52,
+    dmg: 62,
     atkT: 1.8,
     eye: [4.5, 2.2, 0.3],
     scale: 2.6,
     boss: true,
+    armor: 0.85,
     death: 'flesh',
     blade: true,
     cat: 'armor',
@@ -469,7 +471,7 @@ const MON = {
   jotun: {
     name: 'Frost Jotun',
     tip: 'Its stomp freezes nearby towers.',
-    hp: 1150,
+    hp: 1380,
     spd: 0.8,
     rad: 1.0,
     mass: 46,
@@ -477,11 +479,12 @@ const MON = {
     lives: 5,
     hitH: 1.9,
     top: 3.6,
-    dmg: 52,
+    dmg: 62,
     atkT: 1.8,
     eye: [0.8, 2.4, 4],
     scale: 2.75,
     boss: true,
+    armor: 0.85,
     stomp: { every: 10, r: 5.2, stun: 1.8 },
     death: 'flesh',
     blade: true,
@@ -491,7 +494,7 @@ const MON = {
   queen: {
     name: 'Brood Queen',
     tip: 'Keeps hatching spiders.',
-    hp: 1150,
+    hp: 1380,
     spd: 0.85,
     rad: 1.1,
     mass: 40,
@@ -499,11 +502,12 @@ const MON = {
     lives: 5,
     hitH: 1.0,
     top: 2.0,
-    dmg: 40,
+    dmg: 48,
     atkT: 1.5,
     eye: [3.8, 0.3, 0.9],
     scale: 4.2,
     boss: true,
+    armor: 0.85,
     summon: { type: 'spider', n: 2, every: 8, max: 99, hp: 1 },
     death: 'bug',
     cat: 'armor',
@@ -512,7 +516,7 @@ const MON = {
   colossus: {
     name: 'Magma Colossus',
     tip: 'Speeds up when it is nearly dead.',
-    hp: 1250,
+    hp: 1500,
     spd: 0.7,
     rad: 1.05,
     mass: 60,
@@ -520,12 +524,12 @@ const MON = {
     lives: 5,
     hitH: 2.2,
     top: 4.3,
-    dmg: 60,
+    dmg: 72,
     atkT: 2.0,
     eye: [4, 1.6, 0.3],
     scale: 3.0,
     boss: true,
-    armor: 0.85,
+    armor: 0.7,
     slowRes: 0.3,
     enrage: [0.3, 1.25],
     death: 'rock',
@@ -535,7 +539,7 @@ const MON = {
   king: {
     name: 'The Buried King',
     tip: 'Summons mummies to walk with him.',
-    hp: 1250,
+    hp: 1500,
     spd: 0.86,
     rad: 0.92,
     mass: 40,
@@ -543,11 +547,12 @@ const MON = {
     lives: 5,
     hitH: 2.2,
     top: 4.2,
-    dmg: 46,
+    dmg: 55,
     atkT: 1.7,
     eye: [0.6, 3.0, 2.6],
     scale: 2.7,
     boss: true,
+    armor: 0.85,
     summon: { type: 'mummy', n: 1, every: 9, max: 99, hp: 0.7 },
     death: 'bones',
     blade: true,
@@ -772,7 +777,7 @@ function blastAround(m, ex) {
     if (f.dead) continue;
     const d = Math.hypot(f.x - m.x, f.z - m.z);
     if (d < ex.r) {
-      f.hp -= ex.men * G.dmgMul * 0.6;
+      f.hp -= ex.men * G.dmgMul * 0.6 * f.armor;
       f.flash = 1;
       f.flinch = 1;
       if (f.hp <= 0) killFootman(f, (f.x - m.x) / (d || 1), (f.z - m.z) / (d || 1));
@@ -1253,7 +1258,7 @@ function spawnFootman(tower) {
     gone: false,
     dead: false,
     vf: 0,
-    scale: 0.9 + lvl * 0.05,
+    scale: 0,
     struck: false,
     alive: true,
     lI: slot === 0 ? 32 : 0,
@@ -1269,10 +1274,20 @@ function spawnFootman(tower) {
     age: 0,
     foes: 0,
   };
+  dressFootman(f);
   if (f.torch) f.flame = addFlame({ x: door.x, y: -50, z: door.z, size: 0.34, embers: 0.45, glow: 0.8 });
   tower.men.push(f);
   G.men.push(f);
   return f;
+}
+// Size and armor follow the tower's level and path. Knights are larger and wear steel plate.
+// `f.armor` is the share of each blow or blast that still gets through.
+function dressFootman(f) {
+  const tw = f.tower,
+    armor = tw.def.armor;
+  f.knight = tw.path === 'knights';
+  f.scale = 0.9 + tw.lvl * 0.05 + (f.knight ? 0.12 : 0);
+  f.armor = armor ? armor[tw.lvl] : 1;
 }
 function killFootman(f, dx, dz) {
   f.dead = true;
@@ -1297,8 +1312,9 @@ function killFootman(f, dx, dz) {
 function slotPos(f, out) {
   const B = G.B,
     n = f.tower.def.n[f.tower.lvl],
-    lat = (n === 2 ? [-0.48, 0.48] : [-0.66, 0, 0.66])[f.slot % n] || 0;
-  const p = pathAt(B, f.tower.pad.s, out);
+    lat = (n === 2 ? [-0.48, 0.48] : [-0.66, 0, 0.66, 0])[f.slot % n] || 0;
+  // A fourth man stands behind the others, nearer the gate.
+  const p = pathAt(B, f.tower.pad.s + (f.slot >= 3 ? 0.75 : 0), out);
   p.x += -p.tz * lat;
   p.z += p.tx * lat;
   return p;
@@ -1316,7 +1332,7 @@ function footmanThink(f, dt) {
     f.maxHp = d.hp[tw.lvl];
     f.hp = f.maxHp * Math.max(r, 0.6);
     f.dmg = d.dmg[tw.lvl];
-    f.scale = 0.9 + tw.lvl * 0.05;
+    dressFootman(f);
   }
   if (!tw.alive) f.leave = true;
   let gx,
@@ -1473,7 +1489,7 @@ function strike(a, b, dmg, byMan) {
     }
     const hitList = big ? G.men.filter(f => !f.dead && Math.hypot(f.x - b.x, f.z - b.z) < 1.5) : [b];
     for (const f of hitList) {
-      f.hp -= dmg;
+      f.hp -= dmg * f.armor;
       f.flash = 1;
       f.flinch = 1;
       if (!f.torch && rnd() < 0.65) {
@@ -1486,7 +1502,7 @@ function strike(a, b, dmg, byMan) {
 }
 function drawFootman(f) {
   f.weapon = KIT.item.blade;
-  f.shield = f.torch ? null : KIT.item.shieldH;
+  f.shield = f.torch ? null : f.knight ? KIT.item.knight.shield : KIT.item.shieldH;
   f.wScale = 1;
   rigHuman(KIT.foot, SPEC.foot, f);
   if (f.torch && f.flame) {
@@ -1701,7 +1717,7 @@ function updateUnits(dt) {
           }
         }
       } else m.laneT -= dt;
-    // Nothing in the way: drift back to the preferred lane.
+      // Nothing in the way: drift back to the preferred lane.
     } else if (!obstacle) m.lane = damp(m.lane, m.home, 0.25, dt);
     m.vf = v;
     m.spdNow = damp(m.spdNow, want * (m.foe ? (def.boss ? 0.55 : 0) : 1), 3, dt);

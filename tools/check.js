@@ -21,6 +21,7 @@ function play(ending) {
   const board = G.B;
   let frames = 0;
   let steps = 0;
+  const paths = new Set();
 
   // Draws a frame. During play it must be a picture, not one flat colour. Between battlefields the screen may go dark.
   const draw = () => {
@@ -42,17 +43,20 @@ function play(ending) {
     for (let i = 0; i < seconds * 30; i++) {
       tick(1 / 30, false);
       steps++;
+      for (const t of G.towers) if (t.path) paths.add(t.path);
     }
     for (const m of G.mons)
       if (!Number.isFinite(m.x + m.y + m.z + m.hp))
         throw new Error(m.type + ' has a position or health that is not a number');
-    if (!Number.isFinite(G.gold + G.lives + G.press)) throw new Error('gold, lives or difficulty is not a number');
+    if (!Number.isFinite(G.gold + G.lives + G.press + G.edge)) throw new Error('gold, lives or difficulty is not a number');
   };
 
   // Sound can only start after an input event.
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }));
   draw();
 
+  // Enough gold for the AI commander to buy every kind of upgrade.
+  G.gold = 30000;
   // Every kind of monster at once, so that each model, animation and death is used.
   // The extra lives keep them from ending the battle.
   G.lives = 1000;
@@ -68,6 +72,7 @@ function play(ending) {
     draw();
   }
 
+  if (!paths.size) throw new Error('the AI commander bought no final upgrade');
   if (G.phase === 'play') setPhase(ending);
   const seen = new Set([G.phase]);
   for (let i = 0; i < 60 && !(G.phase === 'play' && G.B !== board); i++) {
@@ -78,7 +83,7 @@ function play(ending) {
   if (G.phase !== 'play' || G.B === board) throw new Error('no new battlefield after ' + [...seen].join(', '));
   run(5);
   draw();
-  return frames + ' frames drawn, ' + Math.round(steps / 30) + ' s of play';
+  return frames + ' frames drawn, ' + Math.round(steps / 30) + ' s of play, final upgrades: ' + [...paths].join(' ');
 }
 
 // Opens the game, runs `test`, and throws if that fails or if the page reports any problem.

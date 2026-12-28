@@ -5,6 +5,7 @@
 // and press the difficulty, which follows how well the defence is doing.
 Object.assign(G, {
   press: 1,
+  edge: 1,
   bountyMul: 1,
   dmgMul: 1,
   waveKills: 0,
@@ -34,14 +35,32 @@ Object.assign(G, {
 
 // Difficulty. G.press rises after clean waves. Up to crowdMax it adds monsters; above that it makes them tougher.
 // The limit is crowdMax through battlefield 3 and then grows by pressRise per battlefield.
-const TUNE = { crowdMax: 2.2, pressRise: 0.8, tough: 1 };
+const TUNE = { crowdMax: 2.2, pressRise: 0.8, tough: 1, topCap: 1.6, topRise: 1.6 };
 function pressCap(level) {
   return TUNE.crowdMax + TUNE.pressRise * Math.max(0, level - 2);
 }
 
+// Final upgrades would outgrow that limit, so they have a multiplier of their own, G.edge. It starts at 1 on
+// every battlefield and rises after a clean wave while at least nine tenths of the lives are left: by topRise,
+// up to 1 + topCap, when every pad has a final upgrade. Losing three lives in a wave halves the extra.
+function topPower() {
+  // From 0 to 1. The share of pads is squared, so the first few final upgrades hardly matter.
+  const share = G.towers.filter(t => t.path).length / Math.max(1, G.B.pads.length);
+  return share * share;
+}
+function updateEdge(leaks) {
+  const top = topPower();
+  if (leaks === 0 && G.lives >= G.maxLives * 0.9) G.edge *= 1 + TUNE.topRise * top;
+  else if (leaks >= 3) G.edge = lerp(G.edge, 1, 0.5);
+  G.edge = clamp(G.edge, 1, 1 + TUNE.topCap * top);
+}
+function strength() {
+  return G.press * G.edge;
+}
+
 // Extra health for monsters once press is above crowdMax.
 function pressTough() {
-  return Math.pow(Math.max(1, G.press / TUNE.crowdMax), TUNE.tough);
+  return Math.pow(Math.max(1, strength() / TUNE.crowdMax), TUNE.tough);
 }
 function waveNumber() {
   return G.level * 5 + (G.phase === 'rise' ? 1 : Math.max(1, G.k));
@@ -96,7 +115,7 @@ function buildWave(k, level) {
   const q = [],
     boss = k === 5,
     lv = 1 + 0.25 * level,
-    crowd = Math.min(G.press, TUNE.crowdMax);
+    crowd = Math.min(strength(), TUNE.crowdMax);
   // `air` limits the share spent on flyers, and `heavy` counts the big monsters.
   let budget = (34 + 25 * (k - 1)) * lv * crowd * (boss ? 0.7 : 1),
     heavy = 0,
@@ -105,7 +124,7 @@ function buildWave(k, level) {
   const menu = waveMenu(k, level),
     tot = menu.reduce((a, b) => a + b[1], 0);
   let t = 0.6;
-  if (boss) q.push({ t: 2.2, type: bossType(), hpMul: (1 + 0.4 * level) * Math.pow(G.press, 0.4) });
+  if (boss) q.push({ t: 2.2, type: bossType(), hpMul: (1 + 0.4 * level) * Math.pow(strength(), 0.4) });
   while (budget > 0) {
     let r = rnd() * tot,
       type = 'skel';
@@ -170,6 +189,7 @@ function endWave() {
   else if (l >= 3) G.press *= 0.9;
   if (G.lives <= 6) G.press *= 0.9;
   G.press = clamp(G.press, 0.6, pressCap(G.level));
+  updateEdge(l);
   G.gold += 24 + 9 * G.k + 10 * G.level;
 }
 
@@ -205,7 +225,7 @@ function updateWaves(dt) {
         G.clearT = 0;
       }
     }
-  // The battlefield is won when everything is dead, or after 40 seconds.
+    // The battlefield is won when everything is dead, or after 40 seconds.
   } else if (G.bossWave) {
     G.clearT += dt;
     if (!G.mons.some(m => !m.dead) || G.clearT > 40) {
@@ -253,6 +273,18 @@ function upgradeTower(t, byPlayer) {
   G.gold -= c;
   UI.goldShown = Math.min(UI.goldShown, G.gold);
   t.upgrade();
+  UI.ping(t.x, t.y, t.z, byPlayer);
+  return true;
+}
+
+// Buy the final upgrade `path` for a tower at the top level.
+function specialiseTower(t, path, byPlayer) {
+  if (!t || !t.choosing || t.state !== 'active' || G.phase !== 'play' || !PATHS[t.kind][path]) return false;
+  const c = PATHS[t.kind][path].cost;
+  if (G.gold < c) return false;
+  G.gold -= c;
+  UI.goldShown = Math.min(UI.goldShown, G.gold);
+  t.specialise(path);
   UI.ping(t.x, t.y, t.z, byPlayer);
   return true;
 }
@@ -338,9 +370,28 @@ function aiThink(dt) {
   // Upgrading. Better for towers that have dealt damage lately, for cheap upgrades, and once
   // there are 4 towers or no free pads.
   for (const t of towers) {
-    if (t.state !== 'active' || t.lvl >= 2) continue;
-    const c = t.def.cost[t.lvl + 1],
-      use = sat(t.recent / 60);
+    if (t.state !== 'active' || t.path) continue;
+    const use = sat(t.recent / 60);
+    // The final upgrade. Both paths are scored: by what leaks, by how much more road a longbow
+    // would cover, and by what the other towers already chose. They cost a lot, so they wait
+    // until every pad is built on and every tower is at the top level.
+    if (t.choosing) {
+      if (empty.length || towers.some(o => o.lvl < 2)) continue;
+      for (const path in PATHS[t.kind]) {
+        const c = PATHS[t.kind][path].cost;
+        let fit = 1;
+        if (path === 'volley' || path === 'great' || path === 'chain') fit += (swarm + air) * 0.04;
+        if (path === 'twin' || path === 'chill' || path === 'knights') fit += armor * 0.04;
+        if (path === 'longbow') {
+          const far = PATHS.archer.longbow.set.range;
+          fit = 0.55 + (0.35 * padCoverage(t.pad, far)) / Math.max(1, padCoverage(t.pad, t.range));
+        }
+        for (const o of towers) if (o.path === path) fit -= 0.12;
+        opts.push({ sc: (0.5 + use * 0.9) * fit * (110 / c) * 1.25, cost: c, act: 'path', t, path });
+      }
+      continue;
+    }
+    const c = t.def.cost[t.lvl + 1];
     let sc =
       (0.5 + use * 0.9 + (t.lvl === 0 ? 0.12 : 0)) * (N >= 4 ? 1.25 : 0.7) * (empty.length === 0 ? 1.6 : 1) * (110 / c);
     if (t.kind === 'archer') sc *= 1 + air * 0.06;
@@ -360,6 +411,7 @@ function aiThink(dt) {
   }
   AI.wait = 0;
   if (pick.act === 'build') buildTower(pick.pad, pick.kind, false);
+  else if (pick.act === 'path') specialiseTower(pick.t, pick.path, false);
   else upgradeTower(pick.t, false);
   // Build the first towers quickly, then pause between purchases.
   AI.think = N < 3 ? 0.12 : 0.8;
@@ -521,6 +573,7 @@ function beginBattle(first) {
   G.bountyMul = 1 + 0.18 * G.level;
   G.dmgMul = 1.55 + 0.2 * G.level;
   G.press = lerp(G.press, 1, 0.5);
+  G.edge = 1;
   UI.goldShown = G.gold;
   G.k = 0;
   G.leaks = 0;
@@ -577,7 +630,7 @@ function updatePhase(dt) {
       G.run++;
       setPhase('crumble');
     }
-  // Each piece shakes until its delay is over, then falls and tumbles.
+    // Each piece shakes until its delay is over, then falls and tumbles.
   } else if (G.phase === 'crumble') {
     let done = true;
     for (const p of B.pieces) {
@@ -605,7 +658,7 @@ function updatePhase(dt) {
       }
       setPhase('rise');
     }
-  // Chunks come up from below. Buildings then drop in from above.
+    // Chunks come up from below. Buildings then drop in from above.
   } else if (G.phase === 'rise') {
     let done = true;
     for (const p of B.pieces) {
