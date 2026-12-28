@@ -575,6 +575,7 @@ function boot() {
     AI,
     PX,
     MON,
+    PATHS,
     TUNE,
     step,
     setPhase,
@@ -603,7 +604,7 @@ function boot() {
       }
       return +((performance.now() - t0) / n).toFixed(2);
     },
-    build(i, kind, lvl) {
+    build(i, kind, lvl, path) {
       const pad = G.B.pads[i];
       if (pad.tower) return;
       G.gold += 999;
@@ -614,7 +615,12 @@ function boot() {
         upgradeTower(t);
         for (let k = 0; k < 90; k++) step(1 / 30);
       }
-      return t.kind + t.lvl;
+      if (path) {
+        G.gold += 999;
+        specialiseTower(t, path);
+        for (let k = 0; k < 90; k++) step(1 / 30);
+      }
+      return t.kind + t.lvl + (t.path || '');
     },
   };
   // Test flags: k sets the wave, ff skips ahead by seconds, phase jumps to a phase, cam fixes the

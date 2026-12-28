@@ -37,9 +37,10 @@ The game needs no input. Your first command puts you in charge, and the AI comma
 | --- | --- |
 | Hover a pad or tower | Highlight it and show its range |
 | Click or tap an empty pad | Open the build menu |
-| Click or tap a tower | Upgrade, sell or choose its targets |
+| Click or tap a tower | Upgrade, sell or choose its targets; at the top level, pick a final upgrade |
 | `1` to `4` | Pick a tower kind |
-| `U` | Upgrade the hovered or selected tower |
+| `U` | Upgrade the hovered or selected tower, or open the choice of final upgrades |
+| `1` or `2` | Pick a final upgrade while its menu is open |
 | `T` | Change what the hovered or selected tower aims at: first, strongest or nearest |
 | `X` | Sell the selected tower (press twice, or click Sell twice, to confirm) |
 | `Space` | Call the next wave early |
@@ -57,6 +58,19 @@ The game needs no input. Your first command puts you in charge, and the AI comma
 
 Each archer tower, bombard and storm spire can aim at the **first** monster (furthest along the road, flyers before the rest; the default), the **strongest** (most health when unhurt) or the **nearest** to the tower. Guard posts have no such setting: their footmen fight whatever reaches them on the road.
 
+A tower at the top level can take one of two final upgrades, and keeps it until it is sold:
+
+| Tower | Choice | Effect |
+| --- | --- | --- |
+| Archer tower | **Volley** | Three arrows per shot, spread over several monsters |
+| | **Longbow** | Far more range and harder hits |
+| Bombard | **Great shells** | Much wider, stronger blasts |
+| | **Twin guns** | Fires much more often |
+| Storm spire | **Long chain** | Lightning jumps to many more monsters |
+| | **Deep chill** | Slows far more, for longer |
+| Guard post | **Muster** | Four footmen, replaced sooner |
+| | **Knights** | Plate armor that stops almost a third of every blow, more health and harder hits |
+
 Browsers keep audio off until a gesture, so the first click, tap or key press turns the sound on.
 
 ### On a phone or tablet
@@ -67,6 +81,7 @@ The game plays in portrait and in landscape, and follows the screen when it turn
 | --- | --- |
 | Tap an empty pad | Open the build menu |
 | Tap a tower in the menu | Show what it does and its range; tap it again to build |
+| Tap a final upgrade | Show what it does; tap it again to buy |
 | Tap a built tower | Upgrade, choose its targets, or sell (sell asks for a second tap) |
 | Tap the wave plate | Call the next wave early |
 | Tap the commander plate | Hand command back to the AI, or take it |

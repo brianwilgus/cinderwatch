@@ -334,7 +334,12 @@ const UI = (() => {
       U.keepAwake();
       U.touch = false;
       const k = e.key;
-      if (k >= '1' && k <= '4') {
+      const top = U.menu && U.menu.tower && U.menu.tower.choosing ? U.menu.tower : null;
+      if (top && (k === '1' || k === '2')) {
+        touchInput();
+        doPath(top, Object.keys(PATHS[top.kind])[+k - 1]);
+        e.preventDefault();
+      } else if (k >= '1' && k <= '4') {
         pickKind(TOWER_KINDS[+k - 1]);
         e.preventDefault();
       } else if (k === ' ' || k === 'Enter') {
@@ -544,8 +549,27 @@ const UI = (() => {
     return false;
   }
   function doUpgrade(t) {
+    // At the top level there is a choice to make, so show the menu instead.
+    if (t.choosing) {
+      if (!U.menu || U.menu.tower !== t) {
+        U.menu = { pad: t.pad, tower: t, t: 0, focus: 0, sel: null, sellArm: false };
+        U.armed = null;
+      }
+      sfx('uiHover', t.x, t.z, 0.9);
+      return false;
+    }
     if (upgradeTower(t, true)) {
       sfx('uiClick', t.x, t.z, 0.8);
+      buzz(12);
+      U.menu = null;
+      return true;
+    }
+    deny();
+    return false;
+  }
+  function doPath(t, path) {
+    if (specialiseTower(t, path, true)) {
+      sfx('uiClick', t.x, t.z, 0.9);
       buzz(12);
       U.menu = null;
       return true;
@@ -837,8 +861,12 @@ const UI = (() => {
       setRing(U.padMesh, pad.x, pad.z, 1.5, 0.1);
       U.padMesh.material.opacity = 0.45 + 0.25 * pulse;
       let range = 0;
-      if (tgt.tower) range = tgt.tower.range;
-      else {
+      if (tgt.tower) {
+        // While a final upgrade is pointed at, show the range it would give.
+        const T = tgt.tower,
+          p = T.choosing && U.menu && U.showPath && PATHS[T.kind][U.showPath];
+        range = (p && p.set.range) || T.range;
+      } else {
         const kind =
           (U.menu && (U.menu.sel || (U.hotBtn && U.hotBtn.kind))) ||
           U.armed ||
@@ -1364,9 +1392,13 @@ const UI = (() => {
           );
         }
       } else {
-        // Tower menu: values, upgrade, sell (needs a second press) and what to aim at.
+        // Tower menu: values, upgrade or the two final upgrades, sell (needs a second press),
+        // and what to aim at. On touch screens the first tap on a final upgrade shows what it does.
         const t = m.tower,
           d = t.def,
+          paths = t.choosing ? PATHS[t.kind] : null,
+          pathK = paths ? Object.keys(paths) : [],
+          name = t.path ? d.short + ': ' + PATHS[t.kind][t.path].name : d.name,
           maxed = t.lvl >= 2,
           upc = maxed ? 0 : d.cost[t.lvl + 1],
           can = !maxed && G.gold >= upc && t.state === 'active',
@@ -1381,45 +1413,100 @@ const UI = (() => {
         const st =
           t.kind === 'guard'
             ? d.n[t.lvl] + ' footmen · ' + d.hp[t.lvl] + ' health'
-            : 'Range ' + d.range[t.lvl].toFixed(1) + ' · Damage ' + d.dmg[t.lvl];
-        const nx = maxed
-          ? t.kills + ' kills'
-          : t.kind === 'guard'
-            ? 'Next: ' + d.n[L1] + ' footmen · ' + d.hp[L1] + ' health'
-            : 'Next: range ' + d.range[L1].toFixed(1) + ' · damage ' + d.dmg[L1];
+            : 'Range ' +
+              d.range[t.lvl].toFixed(1) +
+              ' · Damage ' +
+              (d.shots ? d.shots[t.lvl] + ' x ' : '') +
+              d.dmg[t.lvl];
+        const nx = paths
+          ? tch && m.sel
+            ? 'Tap again to buy'
+            : 'Choose a final upgrade'
+          : maxed
+            ? t.kills + ' kills'
+            : t.kind === 'guard'
+              ? 'Next: ' + d.n[L1] + ' footmen · ' + d.hp[L1] + ' health'
+              : 'Next: range ' + d.range[L1].toFixed(1) + ' · damage ' + d.dmg[L1];
         const aims = t.kind === 'guard' ? [] : TARGET_KEYS,
           aimW = aims.map(k => tw(TARGET_MODES[k].name) + 8 * s),
           aimRow = aimW.reduce((q, w) => q + w + 3 * s, -3 * s),
           aimL = k => (k === t.target ? 'Target' : TARGET_MODES[k].name) + ': ' + TARGET_MODES[k].desc,
           aimH = aims.length ? LH + bh + 6 * s : 0;
+        // The row of final upgrades: a name and a price on each button, with a line about it below.
+        const hint = tch ? 'Tap one to see what it does' : 'Hover, or press 1 or 2',
+          pathW = Math.max(0, ...pathK.map(k => tw(paths[k].name))) + 12 * s,
+          pathBh = Math.max(bh, LH * 2 + 7 * s),
+          pathH = paths ? pathBh + LH + 8 * s : 0;
         const wP =
             Math.max(
               bw3 * 2 + 3 * s,
-              tw(d.name) + 26 * s,
+              ...(paths ? [pathW * 2 + 3 * s, tw(hint)] : []),
+              ...pathK.map(k => tw(paths[k].desc)),
+              tw(name) + 26 * s,
               tw(st),
               tw(nx),
               aims.length ? aimRow : 0,
               ...aims.map(k => tw('Strongest: ' + TARGET_MODES[k].desc)),
             ) +
             mp * 2,
-          hP = mp * 2 + LH * 3 + 6 * s + bh + aimH,
+          hP = mp * 2 + LH * 3 + 6 * s + bh + aimH + pathH,
           [px, py] = place(wP, hP);
         U.menuRect = { x: px, y: py, w: wP, h: hP };
         plate(px, py, wP, hP);
-        text(d.name, px + mp, py + mp - s, COLR.amber);
+        text(name, px + mp, py + mp - s, COLR.amber);
         for (let i = 0; i < 3; i++)
           PX.icon(c, i <= t.lvl ? 'star' : 'starEmpty', px + wP - mp - (3 - i) * 6 * s, py + mp, s);
         text(st, px + mp, py + mp + LH + s, COLR.tx);
-        text(nx, px + mp, py + mp + LH * 2 + 2 * s, maxed ? COLR.dim : COLR.ok);
-        const by = py + mp + LH * 3 + 6 * s,
-          bwf = Math.floor((wP - mp * 2 - 3 * s) / 2);
-        let r = button(px + mp, by, bwf, bh, 'up', can, () => doUpgrade(t), null, false);
-        PX.icon(c, 'upgrade', px + mp + 4 * s, by + by0 + r.dy, s, can ? 1 : 0.4);
-        text(ul, px + mp + 4 * s + iw9 + 3 * s, by + by0 + r.dy, can ? COLR.tx : maxed ? COLR.dim : COLR.red);
+        text(nx, px + mp, py + mp + LH * 2 + 2 * s, maxed && !paths ? COLR.dim : COLR.ok);
+        const top = py + mp + LH * 3 + 6 * s,
+          by = top + pathH,
+          bwf = Math.floor((wP - mp * 2 - 3 * s) / 2),
+          sellX = paths ? px + mp : px + mp + bwf + 3 * s,
+          sellW = paths ? wP - mp * 2 : bwf;
+        let r;
+        U.showPath = null;
+        if (paths) {
+          if (U.gp.active) U.showPath = pathK[m.focus] || null;
+          else if (tch) U.showPath = m.sel;
+          pathK.forEach((k, i) => {
+            const cost = paths[k].cost,
+              ok = G.gold >= cost && t.state === 'active',
+              x = px + mp + i * (bwf + 3 * s);
+            r = button(
+              x,
+              top,
+              bwf,
+              pathBh,
+              'path' + k,
+              ok,
+              () => {
+                if (U.touch && m.sel !== k) {
+                  m.sel = k;
+                  sfx('uiHover', t.x, t.z, 0.8);
+                } else doPath(t, k);
+              },
+              null,
+              tch && m.sel === k,
+            );
+            if (r.lit && !tch) U.showPath = k;
+            const y1 = top + Math.round((pathBh - LH * 2 - s) / 2) + r.dy + s,
+              cw = 10 * s + tw('' + cost),
+              cx = x + Math.round((bwf - cw) / 2);
+            text(paths[k].name, x + bwf / 2, y1, ok ? COLR.tx : COLR.dim, { align: 'c' });
+            PX.icon(c, 'coin', cx, y1 + LH + s, s, ok ? 1 : 0.5);
+            text('' + cost, cx + 10 * s, y1 + LH + s, ok ? COLR.amber : COLR.red);
+          });
+          const sp = U.showPath;
+          text(sp ? paths[sp].desc : hint, px + mp, top + pathBh + 3 * s, sp ? COLR.tx : COLR.dim);
+        } else {
+          r = button(px + mp, by, bwf, bh, 'up', can, () => doUpgrade(t), null, false);
+          PX.icon(c, 'upgrade', px + mp + 4 * s, by + by0 + r.dy, s, can ? 1 : 0.4);
+          text(ul, px + mp + 4 * s + iw9 + 3 * s, by + by0 + r.dy, can ? COLR.tx : maxed ? COLR.dim : COLR.red);
+        }
         r = button(
-          px + mp + bwf + 3 * s,
+          sellX,
           by,
-          bwf,
+          sellW,
           bh,
           'sell',
           true,
@@ -1435,8 +1522,8 @@ const UI = (() => {
           null,
           m.sellArm,
         );
-        PX.icon(c, 'sell', px + mp + bwf + 7 * s, by + by0 + r.dy, s);
-        text(sl, px + mp + bwf + 7 * s + iw9 + 3 * s, by + by0 + r.dy, m.sellArm ? COLR.ember : COLR.tx);
+        PX.icon(c, 'sell', sellX + 4 * s, by + by0 + r.dy, s);
+        text(sl, sellX + 4 * s + iw9 + 3 * s, by + by0 + r.dy, m.sellArm ? COLR.ember : COLR.tx);
         if (aims.length) {
           const ay = by + bh + 4 * s,
             ab = ay + LH + 2 * s,

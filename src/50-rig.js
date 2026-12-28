@@ -355,7 +355,7 @@ function initKits() {
   const iron = COL.iron,
     rust = mixC(COL.ironL, C(0x7a4a2a), 0.45);
   KIT.skel = humanKit('skel', 96);
-  KIT.foot = humanKit('foot', 40);
+  KIT.foot = humanKit('foot', 64);
   KIT.giant = humanKit('giant', 2);
   KIT.ogre = humanKit('ogre', 30);
   for (const k of ['uArm', 'lArm', 'uLeg', 'lLeg']) KIT.giant[k].mesh.castShadow = true;
@@ -431,6 +431,71 @@ function initKits() {
     60,
     { rad: 0.2, shadow: false },
   );
+  // A knight's armor, worn over the footman's clothes: one part for each piece of the body it covers.
+  const plate = mulC(COL.steel, 1.25),
+    dark = mulC(COL.steel, 0.7),
+    trim = COL.gold,
+    met = (rough = 0.38) => ({ l: L_METAL, rough, jit: 0.03 }),
+    knightPart = (build, cap = 64) => new PartBatch(build, cap, { rad: 0.15, shadow: false });
+  E.knight = {
+    // A closed helmet with an eye slit, a gold ridge and a red plume.
+    head: knightPart(S => {
+      S.cyl(0.165, 0.25, 0, 0.12, 0, plate, Object.assign(met(), { n: 8 }));
+      S.add(gDome(8, 3), { s: [0.17, 0.13, 0.17], p: [0, 0.24, 0], c: plate, l: L_METAL, rough: 0.35 });
+      S.box(0.2, 0.035, 0.05, 0, 0.17, 0.14, COL.black, { jit: 0 });
+      S.box(0.035, 0.24, 0.04, 0, 0.1, 0.155, trim, met());
+      S.cyl(0.18, 0.04, 0, 0.0, 0, trim, Object.assign(met(), { n: 8 }));
+      for (let i = 0; i < 4; i++)
+        S.box(0.05, 0.16 - i * 0.025, 0.1, 0, 0.42 - i * 0.055, 0.03 - i * 0.085, COL.clothR, {
+          l: L_CLOTH,
+          r: [-0.35 * i, 0, 0],
+        });
+    }),
+    // Breastplate, collar and large shoulder guards.
+    torso: knightPart(S => {
+      S.box(0.38, 0.27, 0.28, 0, 0.27, 0, plate, met());
+      S.box(0.3, 0.13, 0.25, 0, 0.09, 0, dark, met());
+      S.box(0.05, 0.27, 0.3, 0, 0.27, 0, trim, met());
+      S.box(0.26, 0.09, 0.25, 0, 0.44, 0, dark, met());
+      for (const s of [-1, 1]) {
+        S.sph(
+          0.135,
+          s * 0.25,
+          0.42,
+          0,
+          plate,
+          Object.assign(met(), { w: 7, h: 5, smooth: false, sc: [1, 0.85, 1.15] }),
+        );
+        S.box(0.15, 0.035, 0.27, s * 0.27, 0.36, 0, trim, met());
+      }
+    }),
+    // Plates hanging from the belt over the hips.
+    pelvis: knightPart(S => {
+      for (const s of [-1, 1]) {
+        S.box(0.14, 0.18, 0.05, s * 0.085, -0.06, 0.11, plate, met());
+        S.box(0.05, 0.18, 0.18, s * 0.165, -0.06, 0, plate, met());
+      }
+      S.box(0.32, 0.045, 0.23, 0, 0.055, 0, trim, met());
+    }),
+    arm: knightPart(S => {
+      S.box(0.12, 0.17, 0.12, 0, -0.14, 0, plate, met());
+      S.box(0.14, 0.04, 0.14, 0, -0.05, 0, trim, met());
+    }, 128),
+    thigh: knightPart(S => S.box(0.14, 0.19, 0.14, 0, -0.14, 0.005, dark, met()), 128),
+    shin: knightPart(S => {
+      S.box(0.13, 0.22, 0.13, 0, -0.15, 0.01, plate, met());
+      S.box(0.13, 0.08, 0.06, 0, -0.02, 0.065, trim, met());
+      S.box(0.13, 0.07, 0.22, 0, -0.29, 0.05, dark, met());
+    }, 128),
+    // A tall steel shield with a gold cross.
+    shield: knightPart(S => {
+      S.box(0.42, 0.42, 0.05, 0, 0.1, 0, plate, met());
+      S.box(0.32, 0.14, 0.05, 0, -0.17, 0, plate, met());
+      S.box(0.18, 0.12, 0.05, 0, -0.29, 0, plate, met());
+      S.box(0.075, 0.6, 0.06, 0, -0.01, 0.006, trim, met());
+      S.box(0.42, 0.075, 0.06, 0, 0.12, 0.006, trim, met());
+    }),
+  };
   E.bow = new PartBatch(
     S => {
       let p = [0, -0.36, 0];
@@ -582,7 +647,7 @@ function initKits() {
       S.cone(0.035, 0.09, 0, 0, 0.29, COL.ember, { n: 4, r: [HPI, 0, 0], emis: 0.9, jit: 0 });
       for (const r of [0, HPI]) S.box(0.07, 0.006, 0.1, 0, 0, -0.2, COL.bone, { r: [0, 0, r], jit: 0 });
     },
-    120,
+    260,
     { shadow: false },
   );
   KIT.shell = new PartBatch(
@@ -873,6 +938,14 @@ function rigHuman(kit, sp, e) {
   }
   if (e.helm) I.helm.put(M3, fl, null);
   if (e.plate) I.plate.put(M2, fl, null);
+  const K = e.knight ? I.knight : null;
+  if (K) {
+    K.head.put(M3, fl, null);
+    K.torso.put(M2, fl, null);
+    K.pelvis.put(M1, fl, null);
+    K.arm.put(M5, fl, null);
+    K.arm.put(M7, fl, null);
+  }
   if (e.hood) I.hood.put(M3, fl, null);
   if (e.robe) I.robe.put(M2, fl, null);
   if (e.drum) I.drum.put(M2, fl, null);
@@ -893,6 +966,12 @@ function rigHuman(kit, sp, e) {
   kit.lLeg.put(M11, fl, tint);
   kit.uLeg.put(M12, fl, tint);
   kit.lLeg.put(M13, fl, tint);
+  if (K) {
+    K.thigh.put(M10, fl, null);
+    K.thigh.put(M12, fl, null);
+    K.shin.put(M11, fl, null);
+    K.shin.put(M13, fl, null);
+  }
   return M3;
 }
 function rigRat(e) {

@@ -25,8 +25,8 @@ function play(levels, tune) {
     if (phase !== 'play' && G.phase === 'play') { open(); k = 0; }
     if (G.phase === 'play') {
       b.steps++; b.peak = Math.max(b.peak, G.mons.length);
-      if (G.k !== k) { k = G.k; b.press.push(+G.press.toFixed(3)); }
-      if (G.B.pads.every(p => p.tower && p.tower.lvl >= 2)) { if (!b.full) b.fullWave = G.k; b.full++; }
+      if (G.k !== k) { k = G.k; b.press.push(+(G.press * (G.edge || 1)).toFixed(3)); }
+      if (G.B.pads.every(p => p.tower && p.tower.lvl >= 2 && p.tower.path !== null)) { if (!b.full) b.fullWave = G.k; b.full++; }
     }
     if (phase === 'play' && G.phase !== 'play') {
       b.held = G.phase === 'clear'; b.wave = G.k; b.lives = Math.max(0, G.lives); b.leaks = G.leaks; b.gold = Math.round(G.gold);
